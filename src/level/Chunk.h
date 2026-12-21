@@ -1,5 +1,6 @@
 #pragma once
 #include <GLFW/glfw3.h>
+#include <vector>
 #include "../phys/AABB.h"
 #include "Level.h"
 #include "Tesselator.h"
@@ -10,8 +11,13 @@ public:
     Level* level;
     int x0, y0, z0;
     int x1, y1, z1;
-    bool dirty = true; // True when blocks inside changed and mesh needs rebuilding
+    bool dirty = true;
     GLuint lists = 0;
+
+    // Cached mesh buffers for WebAssembly (replaces Display Lists)
+    std::vector<float> cachedVerts[2];
+    std::vector<float> cachedTex[2];
+    std::vector<float> cachedColors[2];
 
     static Tesselator t;
     static int rebuiltThisFrame;
