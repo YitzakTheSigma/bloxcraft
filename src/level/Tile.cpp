@@ -1,8 +1,10 @@
+#include <cmath>
 #include "Tile.h"
 #include "Level.h"
 #include "particle/Particle.h"
 #include "particle/ParticleEngine.h"
 #include <cstdlib>
+
 
 Tile* Tile::tiles[256] = { nullptr };
 
