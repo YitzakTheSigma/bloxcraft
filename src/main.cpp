@@ -202,13 +202,13 @@ void renderGui(int width, int height, int paintTexture, GLuint terrainTex, const
 
     glPushMatrix();
     glTranslatef(2.0f, (float)(screenHeight - 18), 0.0f);
-    glScalef(1.0f, 1.0f, 1.0f);
+    glScalef(2.0f, 2.0f, 1.0f);
     font.drawShadow("0.0.11a", 0, 0, 0xFFFFFF);
     glPopMatrix();
 
     font.drawShadow(fpsText, 2, screenHeight - 28, 0xFFFFFF);
 
-    // 3. Guaranteed pixel-symmetrical Crosshair (+) via glRecti
+    // 3. Guaranteed pixel-symmetrical Crosshair (+) via GL_QUADS
     glDisable(GL_TEXTURE_2D);
 
     glMatrixMode(GL_PROJECTION);
@@ -223,7 +223,6 @@ void renderGui(int width, int height, int paintTexture, GLuint terrainTex, const
     int armLen = halfT * 6;
 
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
     glBegin(GL_QUADS);
     // Vertical bar
     glVertex2i(cx - halfT, cy - armLen);
@@ -236,7 +235,6 @@ void renderGui(int width, int height, int paintTexture, GLuint terrainTex, const
     glVertex2i(cx + armLen, cy + halfT);
     glVertex2i(cx - armLen, cy + halfT);
     glEnd();
-
 
     glEnable(GL_CULL_FACE);
     glEnable(GL_DEPTH_TEST);
@@ -275,6 +273,37 @@ struct GameState {
     double lastMouseY = 0.0;
 };
 
+void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
+    GameState* s = static_cast<GameState*>(glfwGetWindowUserPointer(window));
+    if (!s) return;
+
+    if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS && !s->mouseLocked) {
+        glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+        s->mouseLocked = true;
+        s->firstMouse = true;
+        s->wasLeftDown = true;
+    }
+}
+
+void cursorPosCallback(GLFWwindow* window, double xpos, double ypos) {
+    GameState* s = static_cast<GameState*>(glfwGetWindowUserPointer(window));
+    if (!s || !s->mouseLocked) return;
+
+    if (s->firstMouse) {
+        s->lastMouseX = xpos;
+        s->lastMouseY = ypos;
+        s->firstMouse = false;
+        return;
+    }
+
+    float xDelta = (float)(xpos - s->lastMouseX);
+    float yDelta = -(float)(ypos - s->lastMouseY) * (s->yAxisInverted ? -1.0f : 1.0f);
+    s->player->turn(xDelta, yDelta);
+
+    s->lastMouseX = xpos;
+    s->lastMouseY = ypos;
+}
+
 void mainLoop(void* arg) {
     GameState* s = static_cast<GameState*>(arg);
     GLFWwindow* window = s->window;
@@ -294,40 +323,31 @@ void mainLoop(void* arg) {
     if (glfwGetKey(window, GLFW_KEY_4) == GLFW_PRESS) s->paintTexture = 5;
     if (glfwGetKey(window, GLFW_KEY_6) == GLFW_PRESS) s->paintTexture = 6;
 
-    bool yDown = glfwGetKey(window, GLFW_KEY_Y) == GLFW_PRESS;
-    if (yDown && !s->wasYDown) {
-        s->yAxisInverted = !s->yAxisInverted;
-    }
-    s->wasYDown = yDown;
-
-    bool gDown = glfwGetKey(window, GLFW_KEY_G) == GLFW_PRESS;
-    if (gDown && !s->wasGDown) {
-        s->zombies->push_back(new Zombie(s->level, s->player->x, s->player->y, s->player->z));
-    }
-    s->wasGDown = gDown;
-
-#ifndef __EMSCRIPTEN__
-    bool fDown = glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS ||
-                 glfwGetKey(window, GLFW_KEY_F11) == GLFW_PRESS;
-    if (fDown && !s->wasFDown) {
-        s->isFullscreen = !s->isFullscreen;
-        GLFWmonitor* monitor = glfwGetPrimaryMonitor();
-        const GLFWvidmode* mode = glfwGetVideoMode(monitor);
-        if (s->isFullscreen) {
-            glfwSetWindowMonitor(window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
-        } else {
-            glfwSetWindowMonitor(window, nullptr, 100, 100, 640, 480, 0);
-        }
-    }
-    s->wasFDown = fDown;
-#endif
-
-    if (!s->mouseLocked && glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS) {
-        glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
-        s->mouseLocked = true;
-        s->firstMouse = true;
-s->wasLeftDown = true;
+bool yDown = glfwGetKey(window, GLFW_KEY_Y) == GLFW_PRESS;
+if (yDown && !s->wasYDown) {
+s->yAxisInverted = !s->yAxisInverted;
 }
+s->wasYDown = yDown;
+bool gDown = glfwGetKey(window, GLFW_KEY_G) == GLFW_PRESS;
+if (gDown && !s->wasGDown) {
+s->zombies->push_back(new Zombie(s->level, s->player->x, s->player->y, s->player->z));
+}
+s->wasGDown = gDown;
+#ifndef EMSCRIPTEN
+bool fDown = glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS ||
+glfwGetKey(window, GLFW_KEY_F11) == GLFW_PRESS;
+if (fDown && !s->wasFDown) {
+s->isFullscreen = !s->isFullscreen;
+GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+const GLFWvidmode* mode = glfwGetVideoMode(monitor);
+if (s->isFullscreen) {
+glfwSetWindowMonitor(window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
+} else {
+glfwSetWindowMonitor(window, nullptr, 100, 100, 640, 480, 0);
+}
+}
+s->wasFDown = fDown;
+#endif
 if (s->mouseLocked && (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS ||
 glfwGetKey(window, GLFW_KEY_TAB) == GLFW_PRESS)) {
 glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
@@ -339,19 +359,6 @@ if (s->mouseLocked && glfwGetInputMode(window, GLFW_CURSOR) != GLFW_CURSOR_DISAB
 s->mouseLocked = false;
 }
 #endif
-if (s->mouseLocked) {
-double mouseX, mouseY;
-glfwGetCursorPos(window, &mouseX, &mouseY);
-if (s->firstMouse) {
-s->lastMouseX = mouseX;
-s->lastMouseY = mouseY;
-s->firstMouse = false;
-}
-float yDelta = -(float)(mouseY - s->lastMouseY) * (s->yAxisInverted ? -1.0f : 1.0f);
-s->player->turn((float)(mouseX - s->lastMouseX), yDelta);
-s->lastMouseX = mouseX;
-s->lastMouseY = mouseY;
-}
 s->timer->advanceTime();
 for (int i = 0; i != s->timer->ticks; i++) {
 s->level->tick();
@@ -386,7 +393,7 @@ if (s->editMode == 0) {
 int oldId = s->level->getTile(hit->x, hit->y, hit->z);
 s->level->setTile(hit->x, hit->y, hit->z, 0);
 if (oldId > 0 && Tile::tiles[oldId] != nullptr) {
-Tile::tiles[oldId]->destroy(*s->level, hit->x, hit->y, hit->z, *s->particleEngine);
+Tile::tiles[oldId]->destroy(*s->level, hit->x, hit->y, hit->z, (s->particleEngine));
 }
 } else {
 int x = hit->x;
@@ -398,7 +405,7 @@ if (hit->f == 2) z--;
 if (hit->f == 3) z++;
 if (hit->f == 4) x--;
 if (hit->f == 5) x++;
-Tile* toPlace = Tile::tiles[s->paintTexture];
+Tile toPlace = Tile::tiles[s->paintTexture];
 bool blockedByPlayer = false;
 if (toPlace != nullptr) {
 auto box = toPlace->getAABB(x, y, z);
@@ -519,6 +526,9 @@ state.font = &font;
 state.mobTesselator = mobTesselator;
 state.timer = &timer;
 state.lastTime = glfwGetTime();
+glfwSetWindowUserPointer(window, &state);
+glfwSetMouseButtonCallback(window, mouseButtonCallback);
+glfwSetCursorPosCallback(window, cursorPosCallback);
 #ifdef EMSCRIPTEN
 emscripten_set_main_loop_arg(mainLoop, &state, 0, 1);
 #else
