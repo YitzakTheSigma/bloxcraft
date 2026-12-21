@@ -63,7 +63,6 @@ void setupFog(int i) {
     }
 }
 
-// Exact 3D Voxel Raycast (hits ALL blocks including Oak Saplings reliably!)
 std::optional<HitResult> pickBlock(const Level& level, Player& player, float a) {
     float degToRad = 3.14159265f / 180.0f;
     float xRot = player.xRot * degToRad;
@@ -118,6 +117,8 @@ void renderPlacementPreview(const HitResult& h, int paintTexture, GLuint terrain
     if (h.f == 3) z++;
     if (h.f == 4) x--;
     if (h.f == 5) x++;
+
+    if (x < 0 || y < 0 || z < 0 || x >= level.width || y >= level.height || z >= level.depth) return;
 
     Tile* toPlace = Tile::tiles[paintTexture];
     if (!toPlace) return;
@@ -321,8 +322,7 @@ void mainLoop(void* arg) {
     if (glfwGetKey(window, GLFW_KEY_2) == GLFW_PRESS) s->paintTexture = 3;
     if (glfwGetKey(window, GLFW_KEY_3) == GLFW_PRESS) s->paintTexture = 4;
     if (glfwGetKey(window, GLFW_KEY_4) == GLFW_PRESS) s->paintTexture = 5;
-    if (glfwGetKey(window, GLFW_KEY_6) == GLFW_PRESS) s->paintTexture = 6;
-
+if (glfwGetKey(window, GLFW_KEY_6) == GLFW_PRESS) s->paintTexture = 6;
 bool yDown = glfwGetKey(window, GLFW_KEY_Y) == GLFW_PRESS;
 if (yDown && !s->wasYDown) {
 s->yAxisInverted = !s->yAxisInverted;
@@ -333,7 +333,7 @@ if (gDown && !s->wasGDown) {
 s->zombies->push_back(new Zombie(s->level, s->player->x, s->player->y, s->player->z));
 }
 s->wasGDown = gDown;
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
 bool fDown = glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS ||
 glfwGetKey(window, GLFW_KEY_F11) == GLFW_PRESS;
 if (fDown && !s->wasFDown) {
@@ -353,7 +353,7 @@ glfwGetKey(window, GLFW_KEY_TAB) == GLFW_PRESS)) {
 glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
 s->mouseLocked = false;
 }
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 // Sync state if the user exits Pointer Lock via browser Esc
 if (s->mouseLocked && glfwGetInputMode(window, GLFW_CURSOR) != GLFW_CURSOR_DISABLED) {
 s->mouseLocked = false;
@@ -393,7 +393,7 @@ if (s->editMode == 0) {
 int oldId = s->level->getTile(hit->x, hit->y, hit->z);
 s->level->setTile(hit->x, hit->y, hit->z, 0);
 if (oldId > 0 && Tile::tiles[oldId] != nullptr) {
-Tile::tiles[oldId]->destroy(*s->level, hit->x, hit->y, hit->z, (s->particleEngine));
+Tile::tiles[oldId]->destroy(*s->level, hit->x, hit->y, hit->z, *(s->particleEngine));
 }
 } else {
 int x = hit->x;
@@ -405,7 +405,7 @@ if (hit->f == 2) z--;
 if (hit->f == 3) z++;
 if (hit->f == 4) x--;
 if (hit->f == 5) x++;
-Tile toPlace = Tile::tiles[s->paintTexture];
+Tile* toPlace = Tile::tiles[s->paintTexture];
 bool blockedByPlayer = false;
 if (toPlace != nullptr) {
 auto box = toPlace->getAABB(x, y, z);
@@ -470,11 +470,11 @@ s->lastTime += 1.0;
 }
 int main(int argc, char** argv) {
 std::srand((unsigned int)std::time(nullptr));
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
 glfwInitHint(GLFW_COCOA_CHDIR_RESOURCES, GLFW_FALSE);
 #endif
 if (!glfwInit()) return -1;
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
 glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
 glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
 #endif
@@ -485,7 +485,7 @@ return -1;
 }
 glfwMakeContextCurrent(window);
 glfwSwapInterval(1);
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
 if (argc > 0 && argv[0] != nullptr) {
 std::error_code ec;
 auto exeDir = std::filesystem::weakly_canonical(argv[0], ec).parent_path();
@@ -529,7 +529,7 @@ state.lastTime = glfwGetTime();
 glfwSetWindowUserPointer(window, &state);
 glfwSetMouseButtonCallback(window, mouseButtonCallback);
 glfwSetCursorPosCallback(window, cursorPosCallback);
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 emscripten_set_main_loop_arg(mainLoop, &state, 0, 1);
 #else
 while (!glfwWindowShouldClose(window)) {

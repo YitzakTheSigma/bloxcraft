@@ -60,13 +60,13 @@ void Font::draw(const std::string& str, int x, int y, int color, bool darken) {
     glEnable(GL_ALPHA_TEST);
     glAlphaFunc(GL_GREATER, 0.5f);
 
-    static Tesselator* t = new Tesselator();
-    t->init();
+    static Tesselator t;
+    t.init();
 
     float r = (float)((color >> 16) & 0xFF) / 255.0f;
     float g = (float)((color >> 8) & 0xFF) / 255.0f;
     float b = (float)(color & 0xFF) / 255.0f;
-    t->color(r, g, b);
+    t.color(r, g, b);
 
     int xo = 0;
     for (size_t i = 0; i < str.size(); i++) {
@@ -85,20 +85,19 @@ void Font::draw(const std::string& str, int x, int y, int color, bool darken) {
         float y1 = y0 + 8.0f;
 
         // Counter-clockwise winding for OpenGL bottom-up ortho
-        t->tex(u0, v1); t->vertex(x0, y0, 0.0f);
-        t->tex(u0, v0); t->vertex(x0, y1, 0.0f);
-        t->tex(u1, v0); t->vertex(x1, y1, 0.0f);
-        t->tex(u1, v1); t->vertex(x1, y0, 0.0f);
+        t.tex(u0, v1); t.vertex(x0, y0, 0.0f);
+        t.tex(u0, v0); t.vertex(x0, y1, 0.0f);
+        t.tex(u1, v0); t.vertex(x1, y1, 0.0f);
+        t.tex(u1, v1); t.vertex(x1, y0, 0.0f);
 
         xo += charWidths[ch];
     }
 
-    t->flush();
+    t.flush();
     glDisable(GL_ALPHA_TEST);
     glDisable(GL_TEXTURE_2D);
     glEnable(GL_CULL_FACE);
 }
-
 
 int Font::width(const std::string& str) const {
     int len = 0;

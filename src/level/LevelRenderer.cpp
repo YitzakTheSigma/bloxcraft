@@ -134,6 +134,8 @@ void LevelRenderer::renderHit(const HitResult& h) {
     }
     t.flush();
 
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
     glDisable(GL_BLEND);
 }
+
 

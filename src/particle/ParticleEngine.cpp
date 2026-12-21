@@ -35,7 +35,6 @@ void ParticleEngine::render(const Player& player, float a, int layer) {
     GLuint id = Textures::loadTexture("terrain.png", GL_NEAREST);
     glBindTexture(GL_TEXTURE_2D, id);
 
-    // In ParticleEngine::render:
     float degToRad = 3.14159265f / 180.0f;
     float xa = -std::cos(player.yRot * degToRad);
     float za = -std::sin(player.yRot * degToRad);
@@ -43,9 +42,7 @@ void ParticleEngine::render(const Player& player, float a, int layer) {
     float za2 = xa * std::sin(player.xRot * degToRad);
     float ya = std::cos(player.xRot * degToRad);
 
-
-
-    Tesselator t;
+    static Tesselator t;
     glColor4f(0.8f, 0.8f, 0.8f, 1.0f);
     t.init();
 
@@ -60,5 +57,6 @@ void ParticleEngine::render(const Player& player, float a, int layer) {
     t.flush();
     glDisable(GL_ALPHA_TEST);
 
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
     glDisable(GL_TEXTURE_2D);
 }
