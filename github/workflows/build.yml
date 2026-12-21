@@ -1,0 +1,112 @@
+name: Build & Deploy Bloxcraft 0.0.11a
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  desktop:
+    strategy:
+      matrix:
+        include:
+          - os: macos-latest
+            platform: macOS-Universal
+          - os: windows-latest
+            platform: Windows-x64
+          - os: ubuntu-latest
+            platform: Linux-x64
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux OpenGL & X11 dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
+
+      - name: Configure CMake
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build Release
+        run: cmake --build build --config Release -j 4
+
+      - name: Package macOS .app
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p dist
+          cp -R build/0.0.11a.app dist/
+          cd dist && zip -r Bloxcraft-0.0.11a-macOS.zip 0.0.11a.app
+
+      - name: Package Windows .exe
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/Bloxcraft-0.0.11a
+          Copy-Item build/Release/* dist/Bloxcraft-0.0.11a/
+          Compress-Archive -Path dist/Bloxcraft-0.0.11a -DestinationPath dist/Bloxcraft-0.0.11a-Windows.zip
+
+      - name: Package Linux binary
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p dist/Bloxcraft-0.0.11a
+          cp build/0.0.11a build/terrain.png build/char.png build/default.gif dist/Bloxcraft-0.0.11a/
+          cd dist && zip -r Bloxcraft-0.0.11a-Linux.zip Bloxcraft-0.0.11a
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bloxcraft-0.0.11a-${{ matrix.platform }}
+          path: dist/*.zip
+
+      - name: Publish to GitHub Release (when tagged)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
+
+  web:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+
+      - name: Build WebAssembly
+        run: |
+          mkdir -p web-dist
+          em++ -O2 -std=c++17 \
+            src/*.cpp src/phys/*.cpp src/level/*.cpp src/character/*.cpp src/particle/*.cpp src/gui/*.cpp \
+            -Isrc -Iinclude \
+            -s USE_GLFW=3 \
+            -s LEGACY_GL_EMULATION=1 \
+            -s GL_UNSAFE_OPTS=0 \
+            -s ALLOW_MEMORY_GROWTH=1 \
+            -s INITIAL_MEMORY=134217728 \
+            --preload-file assets/terrain.png@terrain.png \
+            --preload-file assets/char.png@char.png \
+            --preload-file assets/default.gif@default.gif \
+            --shell-file web/shell.html \
+            -o web-dist/index.html
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web-dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

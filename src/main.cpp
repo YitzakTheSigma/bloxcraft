@@ -1,0 +1,527 @@
+#define GL_GLEXT_PROTOTYPES
+#include <GLFW/glfw3.h>
+#include <iostream>
+#include <cmath>
+#include <ctime>
+#include <cstdlib>
+#include <optional>
+#include <vector>
+#include <string>
+#include <algorithm>
+#include <filesystem>
+
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+#endif
+
+#include "Timer.h"
+#include "Textures.h"
+#include "Player.h"
+#include "HitResult.h"
+#include "character/Zombie.h"
+#include "level/Level.h"
+#include "level/LevelRenderer.h"
+#include "level/Tile.h"
+#include "particle/ParticleEngine.h"
+#include "gui/Font.h"
+
+void setPerspective(float fovY, float aspect, float zNear, float zFar) {
+    float fH = std::tan(fovY / 360.0f * 3.14159265f) * zNear;
+    float fW = fH * aspect;
+    glFrustum(-fW, fW, -fH, fH, zNear, zFar);
+}
+
+void moveCameraToPlayer(Player& player, float a) {
+    glTranslatef(0.0f, 0.0f, -0.3f);
+    glRotatef(player.xRot, 1.0f, 0.0f, 0.0f);
+    glRotatef(player.yRot, 0.0f, 1.0f, 0.0f);
+
+    float x = player.xo + (player.x - player.xo) * a;
+    float y = player.yo + (player.y - player.yo) * a;
+    float z = player.zo + (player.z - player.zo) * a;
+    glTranslatef(-x, -y, -z);
+}
+
+void setupFog(int i) {
+    float fogCol0[4] = { 14.0f / 255.0f, 11.0f / 255.0f, 10.0f / 255.0f, 1.0f };
+    float fogCol1[4] = { 0.5f, 0.8f, 1.0f, 1.0f };
+
+    if (i == 0) {
+        glFogi(GL_FOG_MODE, GL_EXP);
+        glFogf(GL_FOG_DENSITY, 0.008f);
+        glFogfv(GL_FOG_COLOR, fogCol1);
+        glDisable(GL_LIGHTING);
+    } else if (i == 1) {
+        glFogi(GL_FOG_MODE, GL_EXP);
+        glFogf(GL_FOG_DENSITY, 0.06f);
+        glFogfv(GL_FOG_COLOR, fogCol0);
+        glEnable(GL_LIGHTING);
+        glEnable(GL_COLOR_MATERIAL);
+        float br = 0.5f;
+        float ambient[4] = { br, br, br, 1.0f };
+        glLightModelfv(GL_LIGHT_MODEL_AMBIENT, ambient);
+    }
+}
+
+// Exact 3D Voxel Raycast (hits ALL blocks including Oak Saplings reliably!)
+std::optional<HitResult> pickBlock(const Level& level, Player& player, float a) {
+    float degToRad = 3.14159265f / 180.0f;
+    float xRot = player.xRot * degToRad;
+    float yRot = player.yRot * degToRad;
+
+    float cosX = std::cos(xRot);
+    float dx = std::sin(yRot) * cosX;
+    float dy = -std::sin(xRot);
+    float dz = -std::cos(yRot) * cosX;
+
+    float px = player.xo + (player.x - player.xo) * a;
+    float py = player.yo + (player.y - player.yo) * a;
+    float pz = player.zo + (player.z - player.zo) * a;
+
+    float reach = 4.5f;
+    float step = 0.01f;
+    int lastX = (int)std::floor(px + dx * 0.3f);
+    int lastY = (int)std::floor(py + dy * 0.3f);
+    int lastZ = (int)std::floor(pz + dz * 0.3f);
+
+    for (float d = 0.3f; d <= reach; d += step) {
+        float cx = px + dx * d;
+        float cy = py + dy * d;
+        float cz = pz + dz * d;
+
+        int bx = (int)std::floor(cx);
+        int by = (int)std::floor(cy);
+        int bz = (int)std::floor(cz);
+
+        if (level.isTile(bx, by, bz)) {
+            int face = 1;
+            if (bx != lastX) face = (bx > lastX) ? 4 : 5;
+            else if (by != lastY) face = (by > lastY) ? 0 : 1;
+            else if (bz != lastZ) face = (bz > lastZ) ? 2 : 3;
+            return HitResult(bx, by, bz, 0, face);
+        }
+
+        lastX = bx;
+        lastY = by;
+        lastZ = bz;
+    }
+    return std::nullopt;
+}
+
+void renderPlacementPreview(const HitResult& h, int paintTexture, GLuint terrainTex, const Level& level, const Player& player, Tesselator& t) {
+    int x = h.x;
+    int y = h.y;
+    int z = h.z;
+    if (h.f == 0) y--;
+    if (h.f == 1) y++;
+    if (h.f == 2) z--;
+    if (h.f == 3) z++;
+    if (h.f == 4) x--;
+    if (h.f == 5) x++;
+
+    Tile* toPlace = Tile::tiles[paintTexture];
+    if (!toPlace) return;
+
+    auto box = toPlace->getAABB(x, y, z);
+    if (box.has_value() && player.bb.intersects(*box)) return;
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, terrainTex);
+    glEnable(GL_ALPHA_TEST);
+    glAlphaFunc(GL_GREATER, 0.5f);
+
+    float alpha = (float)(std::sin(glfwGetTime() * 10.0) * 0.2 + 0.6);
+    glColor4f(1.0f, 1.0f, 1.0f, alpha);
+
+    t.init();
+    if (paintTexture == Tile::bush.id) {
+        toPlace->render(t, level, 0, x, y, z);
+        toPlace->render(t, level, 1, x, y, z);
+    } else {
+        for (int face = 0; face < 6; face++) {
+            toPlace->renderFace(t, x, y, z, face);
+        }
+    }
+    t.flush();
+
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    glDisable(GL_ALPHA_TEST);
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_BLEND);
+}
+
+void renderGui(int width, int height, int paintTexture, GLuint terrainTex, const Level& level, Tesselator& t, Font& font, const std::string& fpsText) {
+    int screenWidth = width * 240 / height;
+    int screenHeight = 240;
+
+    glClear(GL_DEPTH_BUFFER_BIT);
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    glOrtho(0.0, (double)screenWidth, 0.0, (double)screenHeight, 100.0, 300.0);
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    glTranslatef(0.0f, 0.0f, -200.0f);
+
+    // 1. Top-right 3D block preview
+    glPushMatrix();
+    glTranslatef((float)(screenWidth - 20), (float)(screenHeight - 20), 0.0f);
+    glScalef(16.0f, 16.0f, 16.0f);
+    glRotatef(30.0f, 1.0f, 0.0f, 0.0f);
+    glRotatef(-45.0f, 0.0f, 1.0f, 0.0f);
+    glTranslatef(-0.5f, -0.5f, -0.5f);
+
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, terrainTex);
+    glEnable(GL_ALPHA_TEST);
+    glAlphaFunc(GL_GREATER, 0.5f);
+
+    t.init();
+    Tile* selectedTile = Tile::tiles[paintTexture];
+    if (selectedTile) {
+        if (paintTexture == Tile::bush.id) {
+            selectedTile->render(t, level, 1, 0, 0, 0);
+        } else {
+            for (int face = 0; face < 6; face++) {
+                float shade = (face == 0 || face == 1) ? 1.0f : ((face == 2 || face == 3) ? 0.8f : 0.6f);
+                t.color(shade, shade, shade);
+                selectedTile->renderFace(t, 0, 0, 0, face);
+            }
+        }
+    }
+    t.flush();
+
+    glDisable(GL_ALPHA_TEST);
+    glDisable(GL_TEXTURE_2D);
+    glPopMatrix();
+
+    // 2. Classic 0.0.11a Top-Left Debug Text
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+
+    glPushMatrix();
+    glTranslatef(2.0f, (float)(screenHeight - 18), 0.0f);
+    glScalef(1.0f, 1.0f, 1.0f);
+    font.drawShadow("0.0.11a", 0, 0, 0xFFFFFF);
+    glPopMatrix();
+
+    font.drawShadow(fpsText, 2, screenHeight - 28, 0xFFFFFF);
+
+    // 3. Guaranteed pixel-symmetrical Crosshair (+) via glRecti
+    glDisable(GL_TEXTURE_2D);
+
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    glOrtho(0.0, (double)width, 0.0, (double)height, -1.0, 1.0);
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+
+    int cx = width / 2;
+    int cy = height / 2;
+    int halfT = std::max(2, height / 384);
+    int armLen = halfT * 6;
+
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    glRecti(cx - halfT, cy - armLen, cx + halfT, cy + armLen); // Vertical bar
+    glRecti(cx - armLen, cy - halfT, cx + armLen, cy + halfT); // Horizontal bar
+
+    glEnable(GL_CULL_FACE);
+    glEnable(GL_DEPTH_TEST);
+}
+
+struct GameState {
+    GLFWwindow* window = nullptr;
+    Level* level = nullptr;
+    LevelRenderer* levelRenderer = nullptr;
+    ParticleEngine* particleEngine = nullptr;
+    Player* player = nullptr;
+    std::vector<Zombie*>* zombies = nullptr;
+    GLuint charTex = 0;
+    GLuint terrainTex = 0;
+    Font* font = nullptr;
+    Tesselator* mobTesselator = nullptr;
+    Timer* timer = nullptr;
+
+    int frames = 0;
+    double lastTime = 0.0;
+    std::string fpsText = "0 fps, 0 chunk updates";
+
+    int paintTexture = 1;
+    int editMode = 0; // 0 = Destroy mode, 1 = Place mode
+    bool wasLeftDown = false;
+    bool wasRightDown = false;
+    bool wasEnterDown = false;
+    bool wasGDown = false;
+    bool wasFDown = false;
+    bool wasYDown = false;
+    bool yAxisInverted = false;
+    bool isFullscreen = false;
+    bool mouseLocked = false;
+    bool firstMouse = true;
+    double lastMouseX = 0.0;
+    double lastMouseY = 0.0;
+};
+
+void mainLoop(void* arg) {
+    GameState* s = static_cast<GameState*>(arg);
+    GLFWwindow* window = s->window;
+
+#ifndef __EMSCRIPTEN__
+    bool enterDown = glfwGetKey(window, GLFW_KEY_ENTER) == GLFW_PRESS ||
+                     glfwGetKey(window, GLFW_KEY_KP_ENTER) == GLFW_PRESS;
+    if (enterDown && !s->wasEnterDown) {
+        s->level->save();
+    }
+    s->wasEnterDown = enterDown;
+#endif
+
+    if (glfwGetKey(window, GLFW_KEY_1) == GLFW_PRESS) s->paintTexture = 1;
+    if (glfwGetKey(window, GLFW_KEY_2) == GLFW_PRESS) s->paintTexture = 3;
+    if (glfwGetKey(window, GLFW_KEY_3) == GLFW_PRESS) s->paintTexture = 4;
+    if (glfwGetKey(window, GLFW_KEY_4) == GLFW_PRESS) s->paintTexture = 5;
+    if (glfwGetKey(window, GLFW_KEY_6) == GLFW_PRESS) s->paintTexture = 6;
+
+    bool yDown = glfwGetKey(window, GLFW_KEY_Y) == GLFW_PRESS;
+    if (yDown && !s->wasYDown) {
+        s->yAxisInverted = !s->yAxisInverted;
+    }
+    s->wasYDown = yDown;
+
+    bool gDown = glfwGetKey(window, GLFW_KEY_G) == GLFW_PRESS;
+    if (gDown && !s->wasGDown) {
+        s->zombies->push_back(new Zombie(s->level, s->player->x, s->player->y, s->player->z));
+    }
+    s->wasGDown = gDown;
+
+#ifndef __EMSCRIPTEN__
+    bool fDown = glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS ||
+                 glfwGetKey(window, GLFW_KEY_F11) == GLFW_PRESS;
+    if (fDown && !s->wasFDown) {
+        s->isFullscreen = !s->isFullscreen;
+        GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+        const GLFWvidmode* mode = glfwGetVideoMode(monitor);
+        if (s->isFullscreen) {
+            glfwSetWindowMonitor(window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
+        } else {
+            glfwSetWindowMonitor(window, nullptr, 100, 100, 640, 480, 0);
+        }
+    }
+    s->wasFDown = fDown;
+#endif
+
+    if (!s->mouseLocked && glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS) {
+        glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+        s->mouseLocked = true;
+        s->firstMouse = true;
+s->wasLeftDown = true;
+}
+if (s->mouseLocked && (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS ||
+glfwGetKey(window, GLFW_KEY_TAB) == GLFW_PRESS)) {
+glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+s->mouseLocked = false;
+}
+#ifdef EMSCRIPTEN
+// Sync state if the user exits Pointer Lock via browser Esc
+if (s->mouseLocked && glfwGetInputMode(window, GLFW_CURSOR) != GLFW_CURSOR_DISABLED) {
+s->mouseLocked = false;
+}
+#endif
+if (s->mouseLocked) {
+double mouseX, mouseY;
+glfwGetCursorPos(window, &mouseX, &mouseY);
+if (s->firstMouse) {
+s->lastMouseX = mouseX;
+s->lastMouseY = mouseY;
+s->firstMouse = false;
+}
+float yDelta = -(float)(mouseY - s->lastMouseY) * (s->yAxisInverted ? -1.0f : 1.0f);
+s->player->turn((float)(mouseX - s->lastMouseX), yDelta);
+s->lastMouseX = mouseX;
+s->lastMouseY = mouseY;
+}
+s->timer->advanceTime();
+for (int i = 0; i != s->timer->ticks; i++) {
+s->level->tick();
+s->player->tick(window);
+s->particleEngine->tick();
+for (size_t j = 0; j < s->zombies->size(); ) {
+(*s->zombies)[j]->tick();
+if ((*s->zombies)[j]->removed) {
+delete (*s->zombies)[j];
+s->zombies->erase(s->zombies->begin() + j);
+} else {
+j++;
+}
+}
+}
+int width, height;
+glfwGetFramebufferSize(window, &width, &height);
+if (width <= 0 || height <= 0) {
+glfwPollEvents();
+return;
+}
+auto hit = pickBlock(*s->level, *s->player, s->timer->a);
+bool leftDown = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS;
+bool rightDown = glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS;
+// Right-click toggles between Destroy (0) and Place (1) modes
+if (rightDown && !s->wasRightDown && s->mouseLocked) {
+s->editMode = (s->editMode + 1) % 2;
+}
+// Left-click executes the current mode (Destroy or Place)
+if (leftDown && !s->wasLeftDown && hit.has_value() && s->mouseLocked) {
+if (s->editMode == 0) {
+int oldId = s->level->getTile(hit->x, hit->y, hit->z);
+s->level->setTile(hit->x, hit->y, hit->z, 0);
+if (oldId > 0 && Tile::tiles[oldId] != nullptr) {
+Tile::tiles[oldId]->destroy(*s->level, hit->x, hit->y, hit->z, *s->particleEngine);
+}
+} else {
+int x = hit->x;
+int y = hit->y;
+int z = hit->z;
+if (hit->f == 0) y--;
+if (hit->f == 1) y++;
+if (hit->f == 2) z--;
+if (hit->f == 3) z++;
+if (hit->f == 4) x--;
+if (hit->f == 5) x++;
+Tile* toPlace = Tile::tiles[s->paintTexture];
+bool blockedByPlayer = false;
+if (toPlace != nullptr) {
+auto box = toPlace->getAABB(x, y, z);
+if (box.has_value() && s->player->bb.intersects(*box)) {
+blockedByPlayer = true;
+}
+}
+if (!blockedByPlayer) {
+s->level->setTile(x, y, z, s->paintTexture);
+}
+}
+}
+s->wasLeftDown = leftDown;
+s->wasRightDown = rightDown;
+glViewport(0, 0, width, height);
+glClearColor(0.5f, 0.8f, 1.0f, 1.0f);
+glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+glMatrixMode(GL_PROJECTION);
+glLoadIdentity();
+setPerspective(70.0f, (float)width / (float)height, 0.05f, 1000.0f);
+glMatrixMode(GL_MODELVIEW);
+glLoadIdentity();
+moveCameraToPlayer(*s->player, s->timer->a);
+glEnable(GL_FOG);
+setupFog(0);
+s->levelRenderer->render(*s->player, 0);
+setupFog(1);
+s->levelRenderer->render(*s->player, 1);
+glDisable(GL_FOG);
+glDisable(GL_LIGHTING);
+glEnable(GL_TEXTURE_2D);
+glBindTexture(GL_TEXTURE_2D, s->charTex);
+s->mobTesselator->init();
+for (size_t i = 0; i < s->zombies->size(); i++) {
+(*s->zombies)[i]->render(*s->mobTesselator, s->timer->a);
+if ((i + 1) % 10 == 0) {
+s->mobTesselator->flush();
+s->mobTesselator->init();
+}
+}
+s->mobTesselator->flush();
+glDisable(GL_TEXTURE_2D);
+s->particleEngine->render(*s->player, s->timer->a, 0);
+s->particleEngine->render(*s->player, s->timer->a, 1);
+if (hit.has_value()) {
+if (s->editMode == 0) {
+s->levelRenderer->renderHit(*hit);
+} else {
+renderPlacementPreview(*hit, s->paintTexture, s->terrainTex, *s->level, *s->player, *s->mobTesselator);
+}
+}
+renderGui(width, height, s->paintTexture, s->terrainTex, *s->level, *s->mobTesselator, *s->font, s->fpsText);
+glfwSwapBuffers(window);
+glfwPollEvents();
+s->frames++;
+while (glfwGetTime() - s->lastTime >= 1.0) {
+s->fpsText = std::to_string(s->frames) + " fps, " + std::to_string(Chunk::updates) + " chunk updates";
+Chunk::updates = 0;
+s->frames = 0;
+s->lastTime += 1.0;
+}
+}
+int main(int argc, char** argv) {
+std::srand((unsigned int)std::time(nullptr));
+#ifndef EMSCRIPTEN
+glfwInitHint(GLFW_COCOA_CHDIR_RESOURCES, GLFW_FALSE);
+#endif
+if (!glfwInit()) return -1;
+#ifndef EMSCRIPTEN
+glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
+glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
+#endif
+GLFWwindow* window = glfwCreateWindow(640, 480, "Bloxcraft 0.0.11a", nullptr, nullptr);
+if (!window) {
+glfwTerminate();
+return -1;
+}
+glfwMakeContextCurrent(window);
+glfwSwapInterval(1);
+#ifndef EMSCRIPTEN
+if (argc > 0 && argv[0] != nullptr) {
+std::error_code ec;
+auto exeDir = std::filesystem::weakly_canonical(argv[0], ec).parent_path();
+if (!ec && !exeDir.empty()) {
+std::filesystem::current_path(exeDir, ec);
+}
+}
+#endif
+glEnable(GL_DEPTH_TEST);
+glDepthFunc(GL_LEQUAL);
+glEnable(GL_CULL_FACE);
+Level level(256, 64, 256);
+LevelRenderer levelRenderer(&level);
+ParticleEngine particleEngine(&level);
+Player player(&level);
+std::vector<Zombie*> zombies;
+for (int i = 0; i != 10; i++) {
+float zx = 128.0f + ((float)std::rand() / RAND_MAX - 0.5f) * 256.0f;
+float zz = 128.0f + ((float)std::rand() / RAND_MAX - 0.5f) * 256.0f;
+zombies.push_back(new Zombie(&level, zx, 74.0f, zz));
+}
+Textures textures;
+GLuint charTex = textures.loadTexture("char.png", GL_NEAREST);
+GLuint terrainTex = textures.loadTexture("terrain.png", GL_NEAREST);
+Font font("default.gif", textures);
+Tesselator* mobTesselator = new Tesselator();
+Timer timer(20.0f);
+GameState state;
+state.window = window;
+state.level = &level;
+state.levelRenderer = &levelRenderer;
+state.particleEngine = &particleEngine;
+state.player = &player;
+state.zombies = &zombies;
+state.charTex = charTex;
+state.terrainTex = terrainTex;
+state.font = &font;
+state.mobTesselator = mobTesselator;
+state.timer = &timer;
+state.lastTime = glfwGetTime();
+#ifdef EMSCRIPTEN
+emscripten_set_main_loop_arg(mainLoop, &state, 0, 1);
+#else
+while (!glfwWindowShouldClose(window)) {
+mainLoop(&state);
+}
+glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+glfwPollEvents();
+for (Zombie* z : zombies) {
+delete z;
+}
+delete mobTesselator;
+level.save();
+glfwDestroyWindow(window);
+glfwTerminate();
+#endif
+return 0;
+}

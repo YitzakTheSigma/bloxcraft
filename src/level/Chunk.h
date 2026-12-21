@@ -1,0 +1,24 @@
+#pragma once
+#include <GLFW/glfw3.h>
+#include "../phys/AABB.h"
+#include "Level.h"
+#include "Tesselator.h"
+
+class Chunk {
+public:
+    AABB aabb;
+    Level* level;
+    int x0, y0, z0;
+    int x1, y1, z1;
+    bool dirty = true; // True when blocks inside changed and mesh needs rebuilding
+    GLuint lists = 0;
+
+    static Tesselator t;
+    static int rebuiltThisFrame;
+    static int updates;
+
+    Chunk(Level* level, int x0, int y0, int z0, int x1, int y1, int z1);
+    void rebuild(int layer);
+    void render(int layer);
+    void setDirty();
+};

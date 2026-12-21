@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bloxcraft 0.0.11a</title>
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            overflow: hidden;
+            font-family: monospace;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            image-rendering: pixelated;
+        }
+        #status {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #fff;
+            font-size: 18px;
+            text-shadow: 2px 2px 0 #000;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+<div id="status">Loading Bloxcraft 0.0.11a...</div>
+<canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const statusEl = document.getElementById('status');
+
+    function resizeCanvas() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    var Module = {
+        canvas: canvas,
+        setStatus: function(text) {
+            if (!text) {
+                statusEl.style.display = 'none';
+            } else {
+                statusEl.textContent = text;
+            }
+        },
+        onRuntimeInitialized: function() {
+            statusEl.style.display = 'none';
+            canvas.focus();
+        }
+    };
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>
