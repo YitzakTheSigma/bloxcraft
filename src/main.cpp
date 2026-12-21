@@ -223,8 +223,20 @@ void renderGui(int width, int height, int paintTexture, GLuint terrainTex, const
     int armLen = halfT * 6;
 
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-    glRecti(cx - halfT, cy - armLen, cx + halfT, cy + armLen); // Vertical bar
-    glRecti(cx - armLen, cy - halfT, cx + armLen, cy + halfT); // Horizontal bar
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    glBegin(GL_QUADS);
+    // Vertical bar
+    glVertex2i(cx - halfT, cy - armLen);
+    glVertex2i(cx + halfT, cy - armLen);
+    glVertex2i(cx + halfT, cy + armLen);
+    glVertex2i(cx - halfT, cy + armLen);
+    // Horizontal bar
+    glVertex2i(cx - armLen, cy - halfT);
+    glVertex2i(cx + armLen, cy - halfT);
+    glVertex2i(cx + armLen, cy + halfT);
+    glVertex2i(cx - armLen, cy + halfT);
+    glEnd();
+
 
     glEnable(GL_CULL_FACE);
     glEnable(GL_DEPTH_TEST);
