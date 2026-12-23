@@ -30,6 +30,7 @@ void Chunk::rebuild(int layer) {
     }
 
     int count = t.vertices;
+    isEmpty[layer] = (count == 0);
     cachedVerts[layer].resize(count * 3);
     cachedTex[layer].resize(count * 2);
     cachedColors[layer].resize(count * 3);
@@ -43,10 +44,6 @@ void Chunk::rebuild(int layer) {
 #else
     GLuint texture = Textures::loadTexture("terrain.png", GL_NEAREST);
 
-    glNewList(lists + layer, GL_COMPILE);
-    glEnable(GL_TEXTURE_2D);
-    glBindTexture(GL_TEXTURE_2D, texture);
-
     t.init();
     for (int x = x0; x < x1; x++) {
         for (int y = y0; y < y1; y++) {
@@ -58,6 +55,16 @@ void Chunk::rebuild(int layer) {
             }
         }
     }
+
+    isEmpty[layer] = (t.vertices == 0);
+    if (isEmpty[layer]) {
+        t.clear();
+        return;
+    }
+
+    glNewList(lists + layer, GL_COMPILE);
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, texture);
 
     if (layer != 2) {
         glEnable(GL_ALPHA_TEST);
@@ -75,7 +82,7 @@ void Chunk::rebuild(int layer) {
 
 void Chunk::render(int layer) {
     if (dirty) {
-        if (rebuiltThisFrame >= 2) return;
+        if (rebuiltThisFrame >= 16) return;
         dirty = false;
         updates++;
         rebuiltThisFrame++;
@@ -83,6 +90,8 @@ void Chunk::render(int layer) {
         rebuild(1);
         rebuild(2);
     }
+
+    if (isEmpty[layer]) return;
 
 #ifdef __EMSCRIPTEN__
     int count = (int)(cachedVerts[layer].size() / 3);
@@ -123,3 +132,4 @@ void Chunk::render(int layer) {
 void Chunk::setDirty() {
     dirty = true;
 }
+

@@ -12,6 +12,7 @@ public:
     int x0, y0, z0;
     int x1, y1, z1;
     bool dirty = true;
+    bool isEmpty[3] = { true, true, true }; // <-- ADD THIS LINE
     GLuint lists = 0;
 
     // Cached mesh buffers for WebAssembly (replaces Display Lists)

@@ -217,6 +217,7 @@ void renderLoadingScreen(GLFWwindow* window, GLuint terrainTex, Font& font, Tess
     font.drawShadow(title, (screenWidth - font.width(title)) / 2, screenHeight / 2 + 12, 0xFFFFFF);
     font.drawShadow(subtitle, (screenWidth - font.width(subtitle)) / 2, screenHeight / 2 - 4, 0xA0A0A0);
 
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f); // <-- ADD THIS LINE
     glEnable(GL_CULL_FACE);
     glEnable(GL_DEPTH_TEST);
     glfwSwapBuffers(window);
@@ -267,7 +268,7 @@ void renderGui(int width, int height, int paintTexture, GLuint terrainTex, const
     glPushMatrix();
     glTranslatef(2.0f, (float)(screenHeight - 18), 0.0f);
     glScalef(1.0f, 1.0f, 1.0f);
-    font.drawShadow("0.0.12a_01", 0, 0, 0xFFFFFF);
+    font.drawShadow("0.0.12a_02", 0, 0, 0xFFFFFF);
     glPopMatrix();
 
     font.drawShadow(fpsText, 2, screenHeight - 28, 0xFFFFFF);
@@ -347,11 +348,15 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
 
     if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS && !s->mouseLocked) {
         glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+        if (glfwRawMouseMotionSupported()) {
+            glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
+        }
         s->mouseLocked = true;
         s->firstMouse = true;
         s->wasLeftDown = true;
     }
 }
+
 
 void cursorPosCallback(GLFWwindow* window, double xpos, double ypos) {
     GameState* s = static_cast<GameState*>(glfwGetWindowUserPointer(window));
@@ -599,7 +604,7 @@ if (!glfwInit()) return -1;
 glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
 glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
 #endif
-GLFWwindow* window = glfwCreateWindow(640, 480, "Bloxcraft 0.0.12a_01", nullptr, nullptr);
+GLFWwindow* window = glfwCreateWindow(640, 480, "Bloxcraft 0.0.12a_02", nullptr, nullptr);
 if (!window) {
 glfwTerminate();
 return -1;

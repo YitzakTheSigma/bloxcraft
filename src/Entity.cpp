@@ -28,8 +28,8 @@ void Entity::setPos(float x, float y, float z) {
 }
 
 void Entity::turn(float xo, float yo) {
-    this->yRot += xo * 0.15f;
-    this->xRot -= yo * 0.15f;
+    this->yRot += xo * 0.35f;
+    this->xRot -= yo * 0.35f;
     if (this->xRot < -90.0f) this->xRot = -90.0f;
     if (this->xRot > 90.0f) this->xRot = 90.0f;
 }
