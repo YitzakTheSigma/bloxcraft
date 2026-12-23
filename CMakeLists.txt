@@ -58,6 +58,7 @@ if(APPLE)
 elseif(WIN32)
     # WIN32 hides the background black command prompt window when double-clicking the .exe
     add_executable(Bloxcraft WIN32 ${SOURCES})
+    target_compile_definitions(Bloxcraft PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_options(Bloxcraft PRIVATE "/ENTRY:mainCRTStartup")
     set_target_properties(Bloxcraft PROPERTIES OUTPUT_NAME "0.0.12a")
 else()
