@@ -62,8 +62,8 @@ void LevelRenderer::renderSurroundingGround() {
     glEnable(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, texture);
 
-    int s = 128;  // Extend 128 blocks past each map edge
-    int step = 1; // 8x8 block quads: crisp tiling while staying well under WebGL vertex limits
+    int s = 64;   // 64-block border around the map (covered by fog beyond this)
+    int step = 1; // 1x1 block quads so every block texture is crisp 1:1
 
     // 1. Surrounding Bedrock ground plane at y = waterLevel - 1
     int bedTex = Tile::bedrock.tex;
@@ -88,7 +88,7 @@ void LevelRenderer::renderSurroundingGround() {
     }
     t.flush();
 
-    // 2. Translucent Infinite Ocean plane at y = waterLevel + 0.88f
+    // 2. Translucent Infinite Ocean plane at y = waterLevel + 0.9f
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
@@ -97,7 +97,7 @@ void LevelRenderer::renderSurroundingGround() {
     float wu1 = wu0 + (1.0f / 16.0f);
     float wv0 = (waterTex / 16) / 16.0f;
     float wv1 = wv0 + (1.0f / 16.0f);
-    float oceanY = (float)level->waterLevel + 0.88f;
+    float oceanY = (float)level->waterLevel + 0.9f;
 
     t.init();
     t.color(1.0f, 1.0f, 1.0f);
@@ -118,6 +118,7 @@ void LevelRenderer::renderSurroundingGround() {
     glDisable(GL_BLEND);
     glDisable(GL_TEXTURE_2D);
 }
+
 
 
 void LevelRenderer::setDirty(int x0, int y0, int z0, int x1, int y1, int z1) {
