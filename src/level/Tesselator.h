@@ -3,8 +3,9 @@
 
 class Tesselator {
 public:
-    // Max vertices per batch (100,000 vertices = 25,000 square block faces)
-    static constexpr int MAX_VERTICES = 100000;
+    // Must stay <= 65535 so Emscripten WebGL GL_QUADS -> GL_TRIANGLES uint16 index buffer never wraps
+    static constexpr int MAX_VERTICES = 32768;
+
 
     float vertexBuffer[MAX_VERTICES * 3];   // X, Y, Z for every vertex
     float texCoordBuffer[MAX_VERTICES * 2]; // U, V texture coords for every vertex

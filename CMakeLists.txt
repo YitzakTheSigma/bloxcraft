@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(Bloxcraft_0_0_12a_dev1)
+project(Bloxcraft_0_0_12a)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

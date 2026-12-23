@@ -62,8 +62,8 @@ void LevelRenderer::renderSurroundingGround() {
     glEnable(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, texture);
 
-    int s = 128; // Extend 128 blocks past each map edge
-    int step = 1; // 1x1 block quads for crisp 1:1 texture tiling
+    int s = 128;  // Extend 128 blocks past each map edge
+    int step = 8; // 8x8 block quads: crisp tiling while staying well under WebGL vertex limits
 
     // 1. Surrounding Bedrock ground plane at y = waterLevel - 1
     int bedTex = Tile::bedrock.tex;
