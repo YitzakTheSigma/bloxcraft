@@ -267,7 +267,7 @@ void renderGui(int width, int height, int paintTexture, GLuint terrainTex, const
     glPushMatrix();
     glTranslatef(2.0f, (float)(screenHeight - 18), 0.0f);
     glScalef(1.0f, 1.0f, 1.0f);
-    font.drawShadow("0.0.12a", 0, 0, 0xFFFFFF);
+    font.drawShadow("0.0.12a_01", 0, 0, 0xFFFFFF);
     glPopMatrix();
 
     font.drawShadow(fpsText, 2, screenHeight - 28, 0xFFFFFF);
@@ -412,8 +412,20 @@ s->wasGDown = gDown;
             renderLoadingScreen(window, s->terrainTex, *s->font, *s->mobTesselator, "Generating level", stage);
         });
         s->player->resetPos();
+
+        // Reset mobs on new level (0.0.12a_01)
+        for (Zombie* z : *s->zombies) {
+            delete z;
+        }
+        s->zombies->clear();
+        for (int i = 0; i != 10; i++) {
+            float zx = 128.0f + ((float)std::rand() / RAND_MAX - 0.5f) * 256.0f;
+            float zz = 128.0f + ((float)std::rand() / RAND_MAX - 0.5f) * 256.0f;
+            s->zombies->push_back(new Zombie(s->level, zx, 74.0f, zz));
+        }
     }
     s->wasNDown = nDown;
+
 
 
 #ifndef __EMSCRIPTEN__
@@ -587,7 +599,7 @@ if (!glfwInit()) return -1;
 glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
 glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
 #endif
-GLFWwindow* window = glfwCreateWindow(640, 480, "Bloxcraft 0.0.12a", nullptr, nullptr);
+GLFWwindow* window = glfwCreateWindow(640, 480, "Bloxcraft 0.0.12a_01", nullptr, nullptr);
 if (!window) {
 glfwTerminate();
 return -1;
