@@ -90,7 +90,7 @@ jobs:
         run: |
           mkdir -p web-dist
           em++ -O3 -std=c++17 \
-            src/*.cpp src/phys/*.cpp src/level/*.cpp src/character/*.cpp src/particle/*.cpp src/gui/*.cpp src/net/*.cpp
+            src/*.cpp src/phys/*.cpp src/level/*.cpp src/character/*.cpp src/particle/*.cpp src/gui/*.cpp src/net/*.cpp \
             -Isrc -Iinclude \
             -s USE_GLFW=3 \
             -s LEGACY_GL_EMULATION=1 \
