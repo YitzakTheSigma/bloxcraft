@@ -21,21 +21,40 @@ void Player::tick(GLFWwindow* window) {
     if (glfwGetKey(window, GLFW_KEY_A) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS) xa -= 1.0f;
     if (glfwGetKey(window, GLFW_KEY_D) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS) xa += 1.0f;
 
-    if (glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS && this->onGround) {
-        this->yd = 0.5f;
-    }
+    bool inWater = level->isInWater(this->bb);
+    bool inLava = level->isInLava(this->bb);
 
-    moveRelative(xa, ya, this->onGround ? 0.1f : 0.02f);
+    if (inWater || inLava) {
+        moveRelative(xa, ya, 0.02f);
 
-    this->yd -= 0.08f;
-    move(this->xd, this->yd, this->zd);
+        if (glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS) {
+            this->yd += 0.04f;
+        }
 
-    this->xd *= 0.91f;
-    this->yd *= 0.98f;
-    this->zd *= 0.91f;
+        this->yd -= 0.02f;
+        move(this->xd, this->yd, this->zd);
 
-    if (this->onGround) {
-        this->xd *= 0.8f;
-        this->zd *= 0.8f;
+        float drag = inLava ? 0.5f : 0.8f;
+        this->xd *= drag;
+        this->yd *= drag;
+        this->zd *= drag;
+    } else {
+        if (glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS && this->onGround) {
+            this->yd = 0.58f;
+        }
+
+        moveRelative(xa, ya, this->onGround ? 0.1f : 0.02f);
+
+        this->yd -= 0.08f;
+        move(this->xd, this->yd, this->zd);
+
+        this->xd *= 0.91f;
+        this->yd *= 0.98f;
+        this->zd *= 0.91f;
+
+        if (this->onGround) {
+            this->xd *= 0.7f;
+            this->zd *= 0.7f;
+        }
     }
 }

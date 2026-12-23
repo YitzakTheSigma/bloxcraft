@@ -3,12 +3,14 @@
 #include <cstdint>
 #include "../phys/AABB.h"
 #include "LevelListener.h"
+#include <functional>
 
 class Level {
 public:
     int width;
     int height;
     int depth;
+    int waterLevel;
 
 private:
     std::vector<uint8_t> blocks;
@@ -16,11 +18,14 @@ private:
     std::vector<LevelListener*> levelListeners;
     int unprocessed = 0;
 
+    void floodFillLiquid(int startX, int startY, int startZ, int liquidId, int maxY, int maxBlocks);
+
+
 public:
     Level(int w, int h, int d);
     ~Level();
 
-    void generateMap();
+    void generateMap(std::function<void(const std::string&, int)> progressCallback = nullptr);
     void load();
     void save();
     void calcLightDepths(int x0, int z0, int x1, int z1);
@@ -28,9 +33,12 @@ public:
     void removeListener(LevelListener* listener);
 
     bool isTile(int x, int y, int z) const;
+    bool isPickableTile(int x, int y, int z) const;
     int getTile(int x, int y, int z) const;
     bool isSolidTile(int x, int y, int z) const;
     bool isLightBlocker(int x, int y, int z) const;
+    bool isInWater(const AABB& box) const;
+    bool isInLava(const AABB& box) const;
 
     std::vector<AABB> getCubes(const AABB& aABB) const;
     float getBrightness(int x, int y, int z) const;

@@ -24,6 +24,7 @@
 #include "level/Tile.h"
 #include "particle/ParticleEngine.h"
 #include "gui/Font.h"
+#include "net/Server.h"
 
 void setPerspective(float fovY, float aspect, float zNear, float zFar) {
     float fH = std::tan(fovY / 360.0f * 3.14159265f) * zNear;
@@ -42,18 +43,35 @@ void moveCameraToPlayer(Player& player, float a) {
     glTranslatef(-x, -y, -z);
 }
 
-void setupFog(int i) {
+void setupFog(int i, int renderDistance, const Level& level, const Player& player) {
     float fogCol0[4] = { 14.0f / 255.0f, 11.0f / 255.0f, 10.0f / 255.0f, 1.0f };
     float fogCol1[4] = { 0.5f, 0.8f, 1.0f, 1.0f };
+    float fogWater[4] = { 0.2f, 0.2f, 0.4f, 1.0f };
+    float fogLava[4]  = { 0.6f, 0.1f, 0.0f, 1.0f };
+    float distScale = (float)(1 << renderDistance);
 
-    if (i == 0) {
+    int headTile = level.getTile((int)std::floor(player.x), (int)std::floor(player.y + 0.12f), (int)std::floor(player.z));
+    bool headInLava = (headTile == Tile::lava.id || headTile == Tile::calmLava.id);
+    bool headInWater = (headTile == Tile::water.id || headTile == Tile::calmWater.id);
+
+    if (headInLava) {
         glFogi(GL_FOG_MODE, GL_EXP);
-        glFogf(GL_FOG_DENSITY, 0.008f);
+        glFogf(GL_FOG_DENSITY, 0.04f); // Thin orange mist underneath lava
+        glFogfv(GL_FOG_COLOR, fogLava);
+        glDisable(GL_LIGHTING);
+    } else if (headInWater) {
+        glFogi(GL_FOG_MODE, GL_EXP);
+        glFogf(GL_FOG_DENSITY, 0.1f);
+        glFogfv(GL_FOG_COLOR, fogWater);
+        glDisable(GL_LIGHTING);
+    } else if (i == 0) {
+        glFogi(GL_FOG_MODE, GL_EXP);
+        glFogf(GL_FOG_DENSITY, 0.008f * distScale);
         glFogfv(GL_FOG_COLOR, fogCol1);
         glDisable(GL_LIGHTING);
     } else if (i == 1) {
         glFogi(GL_FOG_MODE, GL_EXP);
-        glFogf(GL_FOG_DENSITY, 0.06f);
+        glFogf(GL_FOG_DENSITY, 0.06f * distScale);
         glFogfv(GL_FOG_COLOR, fogCol0);
         glEnable(GL_LIGHTING);
         glEnable(GL_COLOR_MATERIAL);
@@ -62,6 +80,8 @@ void setupFog(int i) {
         glLightModelfv(GL_LIGHT_MODEL_AMBIENT, ambient);
     }
 }
+
+
 
 std::optional<HitResult> pickBlock(const Level& level, Player& player, float a) {
     float degToRad = 3.14159265f / 180.0f;
@@ -92,7 +112,7 @@ std::optional<HitResult> pickBlock(const Level& level, Player& player, float a) 
         int by = (int)std::floor(cy);
         int bz = (int)std::floor(cz);
 
-        if (level.isTile(bx, by, bz)) {
+        if (level.isPickableTile(bx, by, bz)) {
             int face = 1;
             if (bx != lastX) face = (bx > lastX) ? 4 : 5;
             else if (by != lastY) face = (by > lastY) ? 0 : 1;
@@ -153,6 +173,56 @@ void renderPlacementPreview(const HitResult& h, int paintTexture, GLuint terrain
     glDisable(GL_BLEND);
 }
 
+void renderLoadingScreen(GLFWwindow* window, GLuint terrainTex, Font& font, Tesselator& t, const std::string& title, const std::string& subtitle) {
+    int width, height;
+    glfwGetFramebufferSize(window, &width, &height);
+    if (width <= 0 || height <= 0) return;
+
+    int screenWidth = width * 240 / height;
+    int screenHeight = 240;
+
+    glViewport(0, 0, width, height);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    glOrtho(0.0, (double)screenWidth, 0.0, (double)screenHeight, 100.0, 300.0);
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    glTranslatef(0.0f, 0.0f, -200.0f);
+
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, terrainTex);
+
+    // Tiled dirt background (Dirt texture index 2)
+    float u0 = (2 % 16) / 16.0f;
+    float u1 = u0 + (1.0f / 16.0f);
+    float v0 = (2 / 16) / 16.0f;
+    float v1 = v0 + (1.0f / 16.0f);
+
+    t.init();
+    t.color(0.25f, 0.25f, 0.25f);
+    for (int x = 0; x < screenWidth; x += 32) {
+        for (int y = 0; y < screenHeight; y += 32) {
+            t.tex(u0, v1); t.vertex((float)x, (float)y, 0.0f);
+            t.tex(u1, v1); t.vertex((float)(x + 32), (float)y, 0.0f);
+            t.tex(u1, v0); t.vertex((float)(x + 32), (float)(y + 32), 0.0f);
+            t.tex(u0, v0); t.vertex((float)x, (float)(y + 32), 0.0f);
+        }
+    }
+    t.flush();
+    glDisable(GL_TEXTURE_2D);
+
+    font.drawShadow(title, (screenWidth - font.width(title)) / 2, screenHeight / 2 + 12, 0xFFFFFF);
+    font.drawShadow(subtitle, (screenWidth - font.width(subtitle)) / 2, screenHeight / 2 - 4, 0xA0A0A0);
+
+    glEnable(GL_CULL_FACE);
+    glEnable(GL_DEPTH_TEST);
+    glfwSwapBuffers(window);
+    glfwPollEvents();
+}
+
 void renderGui(int width, int height, int paintTexture, GLuint terrainTex, const Level& level, Tesselator& t, Font& font, const std::string& fpsText) {
     int screenWidth = width * 240 / height;
     int screenHeight = 240;
@@ -180,31 +250,24 @@ void renderGui(int width, int height, int paintTexture, GLuint terrainTex, const
 
     t.init();
     Tile* selectedTile = Tile::tiles[paintTexture];
-    if (selectedTile) {
-        if (paintTexture == Tile::bush.id) {
-            selectedTile->render(t, level, 1, 0, 0, 0);
-        } else {
-            for (int face = 0; face < 6; face++) {
-                float shade = (face == 0 || face == 1) ? 1.0f : ((face == 2 || face == 3) ? 0.8f : 0.6f);
-                t.color(shade, shade, shade);
-                selectedTile->renderFace(t, 0, 0, 0, face);
-            }
-        }
+    if (selectedTile && paintTexture == Tile::bush.id) {
+        selectedTile->render(t, level, 1, 0, 0, 0);
     }
+
     t.flush();
 
     glDisable(GL_ALPHA_TEST);
     glDisable(GL_TEXTURE_2D);
     glPopMatrix();
 
-    // 2. Classic 0.0.11a Top-Left Debug Text
+    // 2. Classic 0.0.11a Top-Left Debug Text (kept as 0.0.11a in 0.0.12a-dev1)
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
 
     glPushMatrix();
     glTranslatef(2.0f, (float)(screenHeight - 18), 0.0f);
-    glScalef(2.0f, 2.0f, 1.0f);
-    font.drawShadow("0.0.11a", 0, 0, 0xFFFFFF);
+    glScalef(1.0f, 1.0f, 1.0f);
+    font.drawShadow("0.0.12a", 0, 0, 0xFFFFFF);
     glPopMatrix();
 
     font.drawShadow(fpsText, 2, screenHeight - 28, 0xFFFFFF);
@@ -248,11 +311,16 @@ struct GameState {
     ParticleEngine* particleEngine = nullptr;
     Player* player = nullptr;
     std::vector<Zombie*>* zombies = nullptr;
+    Server* server = nullptr;
     GLuint charTex = 0;
     GLuint terrainTex = 0;
     Font* font = nullptr;
     Tesselator* mobTesselator = nullptr;
     Timer* timer = nullptr;
+    bool wasFDown = false;
+    bool wasF11Down = false;
+    bool wasNDown = false;
+
 
     int frames = 0;
     double lastTime = 0.0;
@@ -264,7 +332,6 @@ struct GameState {
     bool wasRightDown = false;
     bool wasEnterDown = false;
     bool wasGDown = false;
-    bool wasFDown = false;
     bool wasYDown = false;
     bool yAxisInverted = false;
     bool isFullscreen = false;
@@ -321,7 +388,7 @@ void mainLoop(void* arg) {
     if (glfwGetKey(window, GLFW_KEY_1) == GLFW_PRESS) s->paintTexture = 1;
     if (glfwGetKey(window, GLFW_KEY_2) == GLFW_PRESS) s->paintTexture = 3;
     if (glfwGetKey(window, GLFW_KEY_3) == GLFW_PRESS) s->paintTexture = 4;
-    if (glfwGetKey(window, GLFW_KEY_4) == GLFW_PRESS) s->paintTexture = 5;
+if (glfwGetKey(window, GLFW_KEY_4) == GLFW_PRESS) s->paintTexture = 5;
 if (glfwGetKey(window, GLFW_KEY_6) == GLFW_PRESS) s->paintTexture = 6;
 bool yDown = glfwGetKey(window, GLFW_KEY_Y) == GLFW_PRESS;
 if (yDown && !s->wasYDown) {
@@ -333,21 +400,37 @@ if (gDown && !s->wasGDown) {
 s->zombies->push_back(new Zombie(s->level, s->player->x, s->player->y, s->player->z));
 }
 s->wasGDown = gDown;
+    bool fDown = glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS;
+    if (fDown && !s->wasFDown) {
+        s->levelRenderer->renderDistance = (s->levelRenderer->renderDistance + 1) % 4;
+    }
+    s->wasFDown = fDown;
+
+    bool nDown = glfwGetKey(window, GLFW_KEY_N) == GLFW_PRESS;
+    if (nDown && !s->wasNDown) {
+        s->level->generateMap([&](const std::string& stage, int) {
+            renderLoadingScreen(window, s->terrainTex, *s->font, *s->mobTesselator, "Generating level", stage);
+        });
+        s->player->resetPos();
+    }
+    s->wasNDown = nDown;
+
+
 #ifndef __EMSCRIPTEN__
-bool fDown = glfwGetKey(window, GLFW_KEY_F) == GLFW_PRESS ||
-glfwGetKey(window, GLFW_KEY_F11) == GLFW_PRESS;
-if (fDown && !s->wasFDown) {
-s->isFullscreen = !s->isFullscreen;
-GLFWmonitor* monitor = glfwGetPrimaryMonitor();
-const GLFWvidmode* mode = glfwGetVideoMode(monitor);
-if (s->isFullscreen) {
-glfwSetWindowMonitor(window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
-} else {
-glfwSetWindowMonitor(window, nullptr, 100, 100, 640, 480, 0);
-}
-}
-s->wasFDown = fDown;
+    bool f11Down = glfwGetKey(window, GLFW_KEY_F11) == GLFW_PRESS;
+    if (f11Down && !s->wasF11Down) {
+        s->isFullscreen = !s->isFullscreen;
+        GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+        const GLFWvidmode* mode = glfwGetVideoMode(monitor);
+        if (s->isFullscreen) {
+            glfwSetWindowMonitor(window, monitor, 0, 0, mode->width, mode->height, mode->refreshRate);
+        } else {
+            glfwSetWindowMonitor(window, nullptr, 100, 100, 640, 480, 0);
+        }
+    }
+    s->wasF11Down = f11Down;
 #endif
+
 if (s->mouseLocked && (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS ||
 glfwGetKey(window, GLFW_KEY_TAB) == GLFW_PRESS)) {
 glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
@@ -361,6 +444,7 @@ s->mouseLocked = false;
 #endif
 s->timer->advanceTime();
 for (int i = 0; i != s->timer->ticks; i++) {
+if (s->server) s->server->tick();
 s->level->tick();
 s->player->tick(window);
 s->particleEngine->tick();
@@ -420,22 +504,47 @@ s->level->setTile(x, y, z, s->paintTexture);
 }
 s->wasLeftDown = leftDown;
 s->wasRightDown = rightDown;
-glViewport(0, 0, width, height);
-glClearColor(0.5f, 0.8f, 1.0f, 1.0f);
-glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-glMatrixMode(GL_PROJECTION);
-glLoadIdentity();
-setPerspective(70.0f, (float)width / (float)height, 0.05f, 1000.0f);
-glMatrixMode(GL_MODELVIEW);
-glLoadIdentity();
-moveCameraToPlayer(*s->player, s->timer->a);
-glEnable(GL_FOG);
-setupFog(0);
-s->levelRenderer->render(*s->player, 0);
-setupFog(1);
-s->levelRenderer->render(*s->player, 1);
-glDisable(GL_FOG);
-glDisable(GL_LIGHTING);
+    glViewport(0, 0, width, height);
+
+    int headTile = s->level->getTile((int)std::floor(s->player->x), (int)std::floor(s->player->y + 0.12f), (int)std::floor(s->player->z));
+    if (headTile == Tile::lava.id || headTile == Tile::calmLava.id) {
+        glClearColor(0.6f, 0.1f, 0.0f, 1.0f);
+    } else if (headTile == Tile::water.id || headTile == Tile::calmWater.id) {
+        glClearColor(0.2f, 0.2f, 0.4f, 1.0f);
+    } else {
+        glClearColor(0.5f, 0.8f, 1.0f, 1.0f);
+    }
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    float zFar = 512.0f / (float)(1 << s->levelRenderer->renderDistance);
+    setPerspective(70.0f, (float)width / (float)height, 0.05f, zFar);
+
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    moveCameraToPlayer(*s->player, s->timer->a);
+
+    glEnable(GL_FOG);
+    setupFog(0, s->levelRenderer->renderDistance, *s->level, *s->player);
+    s->levelRenderer->render(*s->player, 0);
+    s->levelRenderer->renderSurroundingGround();
+
+    setupFog(1, s->levelRenderer->renderDistance, *s->level, *s->player);
+    s->levelRenderer->render(*s->player, 1);
+
+    // Layer 2: Translucent Water & Lava (no block shadows)
+    setupFog(0, s->levelRenderer->renderDistance, *s->level, *s->player);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    s->levelRenderer->render(*s->player, 2);
+    glDisable(GL_BLEND);
+
+    glDisable(GL_FOG);
+    glDisable(GL_LIGHTING);
+
+
+
 glEnable(GL_TEXTURE_2D);
 glBindTexture(GL_TEXTURE_2D, s->charTex);
 s->mobTesselator->init();
@@ -478,7 +587,7 @@ if (!glfwInit()) return -1;
 glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
 glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
 #endif
-GLFWwindow* window = glfwCreateWindow(640, 480, "Bloxcraft 0.0.11a", nullptr, nullptr);
+GLFWwindow* window = glfwCreateWindow(640, 480, "Bloxcraft 0.0.12a", nullptr, nullptr);
 if (!window) {
 glfwTerminate();
 return -1;
@@ -513,6 +622,8 @@ GLuint terrainTex = textures.loadTexture("terrain.png", GL_NEAREST);
 Font font("default.gif", textures);
 Tesselator* mobTesselator = new Tesselator();
 Timer timer(20.0f);
+Server server(25565);
+server.start();
 GameState state;
 state.window = window;
 state.level = &level;
@@ -520,6 +631,7 @@ state.levelRenderer = &levelRenderer;
 state.particleEngine = &particleEngine;
 state.player = &player;
 state.zombies = &zombies;
+state.server = &server;
 state.charTex = charTex;
 state.terrainTex = terrainTex;
 state.font = &font;
@@ -535,6 +647,7 @@ emscripten_set_main_loop_arg(mainLoop, &state, 0, 1);
 while (!glfwWindowShouldClose(window)) {
 mainLoop(&state);
 }
+server.stop();
 glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
 glfwPollEvents();
 for (Zombie* z : zombies) {

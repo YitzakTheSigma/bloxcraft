@@ -11,7 +11,7 @@ Chunk::Chunk(Level* level, int x0, int y0, int z0, int x1, int y1, int z1)
     : aabb((float)x0, (float)y0, (float)z0, (float)x1, (float)y1, (float)z1),
       level(level), x0(x0), y0(y0), z0(z0), x1(x1), y1(y1), z1(z1) {
 #ifndef __EMSCRIPTEN__
-    lists = glGenLists(2);
+    lists = glGenLists(3);
 #endif
 }
 
@@ -59,10 +59,14 @@ void Chunk::rebuild(int layer) {
         }
     }
 
-    glEnable(GL_ALPHA_TEST);
-    glAlphaFunc(GL_GREATER, 0.5f);
+    if (layer != 2) {
+        glEnable(GL_ALPHA_TEST);
+        glAlphaFunc(GL_GREATER, 0.5f);
+    }
     t.flush();
-    glDisable(GL_ALPHA_TEST);
+    if (layer != 2) {
+        glDisable(GL_ALPHA_TEST);
+    }
 
     glDisable(GL_TEXTURE_2D);
     glEndList();
@@ -77,6 +81,7 @@ void Chunk::render(int layer) {
         rebuiltThisFrame++;
         rebuild(0);
         rebuild(1);
+        rebuild(2);
     }
 
 #ifdef __EMSCRIPTEN__
@@ -86,8 +91,10 @@ void Chunk::render(int layer) {
     GLuint texture = Textures::loadTexture("terrain.png", GL_NEAREST);
     glEnable(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, texture);
-    glEnable(GL_ALPHA_TEST);
-    glAlphaFunc(GL_GREATER, 0.5f);
+    if (layer != 2) {
+        glEnable(GL_ALPHA_TEST);
+        glAlphaFunc(GL_GREATER, 0.5f);
+    }
 
     glVertexPointer(3, GL_FLOAT, 0, cachedVerts[layer].data());
     glEnableClientState(GL_VERTEX_ARRAY);
@@ -104,7 +111,9 @@ void Chunk::render(int layer) {
     glDisableClientState(GL_TEXTURE_COORD_ARRAY);
     glDisableClientState(GL_COLOR_ARRAY);
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-    glDisable(GL_ALPHA_TEST);
+    if (layer != 2) {
+        glDisable(GL_ALPHA_TEST);
+    }
     glDisable(GL_TEXTURE_2D);
 #else
     glCallList(lists + layer);

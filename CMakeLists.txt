@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(Bloxcraft_0_0_11a)
+project(Bloxcraft_0_0_12a_dev1)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -44,28 +44,32 @@ set(SOURCES
         src/particle/Particle.cpp
         src/particle/ParticleEngine.cpp
         src/gui/Font.cpp
+        src/net/Server.cpp
 )
 
 if(APPLE)
     add_executable(Bloxcraft MACOSX_BUNDLE ${SOURCES})
     target_compile_definitions(Bloxcraft PRIVATE GL_SILENCE_DEPRECATION)
     set_target_properties(Bloxcraft PROPERTIES
-            MACOSX_BUNDLE_GUI_IDENTIFIER "com.bloxcraft.0.0.11a"
-            MACOSX_BUNDLE_BUNDLE_NAME "bc-0.0.11a"
-            OUTPUT_NAME "0.0.11a"
+            MACOSX_BUNDLE_GUI_IDENTIFIER "com.bloxcraft.0.0.12a"
+            MACOSX_BUNDLE_BUNDLE_NAME "bc-0.0.12a"
+            OUTPUT_NAME "0.0.12a"
     )
 elseif(WIN32)
     # WIN32 hides the background black command prompt window when double-clicking the .exe
     add_executable(Bloxcraft WIN32 ${SOURCES})
     target_link_options(Bloxcraft PRIVATE "/ENTRY:mainCRTStartup")
-    set_target_properties(Bloxcraft PROPERTIES OUTPUT_NAME "0.0.11a")
+    set_target_properties(Bloxcraft PROPERTIES OUTPUT_NAME "0.0.12a")
 else()
     add_executable(Bloxcraft ${SOURCES})
-    set_target_properties(Bloxcraft PROPERTIES OUTPUT_NAME "0.0.11a")
+    set_target_properties(Bloxcraft PROPERTIES OUTPUT_NAME "0.0.12a")
 endif()
 
 target_include_directories(Bloxcraft PRIVATE src include)
 target_link_libraries(Bloxcraft PRIVATE glfw OpenGL::GL)
+if(WIN32)
+    target_link_libraries(Bloxcraft PRIVATE ws2_32)
+endif()
 
 # Automatically copy textures next to the executable on Windows, macOS, and Linux
 add_custom_command(TARGET Bloxcraft POST_BUILD

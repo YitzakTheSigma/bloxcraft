@@ -15,9 +15,9 @@ public:
     GLuint lists = 0;
 
     // Cached mesh buffers for WebAssembly (replaces Display Lists)
-    std::vector<float> cachedVerts[2];
-    std::vector<float> cachedTex[2];
-    std::vector<float> cachedColors[2];
+    std::vector<float> cachedVerts[3];
+    std::vector<float> cachedTex[3];
+    std::vector<float> cachedColors[3];
 
     static Tesselator t;
     static int rebuiltThisFrame;

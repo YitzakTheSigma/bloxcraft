@@ -13,12 +13,14 @@ public:
     Level* level;
     std::vector<Chunk*> chunks;
     int xChunks, yChunks, zChunks;
+    int renderDistance = 0; // 0: Far, 1: Normal, 2: Short, 3: Tiny
     Tesselator t;
 
     LevelRenderer(Level* level);
     ~LevelRenderer();
 
     void render(Player& player, int layer);
+    void renderSurroundingGround();
     void pick(Player& player);
     void renderHit(const HitResult& h);
     void setDirty(int x0, int y0, int z0, int x1, int y1, int z1);
