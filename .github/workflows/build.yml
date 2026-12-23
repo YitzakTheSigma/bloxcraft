@@ -1,4 +1,4 @@
-name: Build & Deploy Bloxcraft 0.0.12a
+name: Build & Deploy Bloxcraft
 
 on:
   push:
@@ -29,12 +29,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Extract version from CMakeLists.txt
+        shell: bash
+        run: |
+          VERSION=$(sed -n 's/^set(BLOXCRAFT_VERSION "\([^"]*\)").*/\1/p' CMakeLists.txt)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
       - name: Install Linux OpenGL & X11 dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libwayland-dev wayland-protocols libxkbcommon-dev
-
 
       - name: Configure CMake
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release
@@ -46,28 +51,29 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           mkdir -p dist
-          cp -R build/0.0.12a.app dist/
-          cd dist && zip -r Bloxcraft-0.0.12a-macOS.zip 0.0.12a.app
+          cp -R "build/${VERSION}.app" dist/
+          cd dist && zip -r "Bloxcraft-${VERSION}-macOS.zip" "${VERSION}.app"
 
       - name: Package Windows .exe
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist/Bloxcraft-0.0.12a
-          Copy-Item build/Release/* dist/Bloxcraft-0.0.12a/
-          Compress-Archive -Path dist/Bloxcraft-0.0.12a -DestinationPath dist/Bloxcraft-0.0.12a-Windows.zip
+          $v = $env:VERSION
+          New-Item -ItemType Directory -Force -Path "dist/Bloxcraft-$v"
+          Copy-Item build/Release/* "dist/Bloxcraft-$v/"
+          Compress-Archive -Path "dist/Bloxcraft-$v" -DestinationPath "dist/Bloxcraft-$v-Windows.zip"
 
       - name: Package Linux binary
         if: runner.os == 'Linux'
         run: |
-          mkdir -p dist/Bloxcraft-0.0.12a
-          cp build/0.0.12a build/terrain.png build/char.png build/default.gif dist/Bloxcraft-0.0.12a/
-          cd dist && zip -r Bloxcraft-0.0.12a-Linux.zip Bloxcraft-0.0.12a
+          mkdir -p "dist/Bloxcraft-${VERSION}"
+          cp "build/${VERSION}" build/terrain.png build/char.png build/default.gif "dist/Bloxcraft-${VERSION}/"
+          cd dist && zip -r "Bloxcraft-${VERSION}-Linux.zip" "Bloxcraft-${VERSION}"
 
       - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Bloxcraft-0.0.12a-${{ matrix.platform }}
+          name: Bloxcraft-${{ env.VERSION }}-${{ matrix.platform }}
           path: dist/*.zip
 
       - name: Publish to GitHub Release (when tagged)
@@ -83,6 +89,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Extract version from CMakeLists.txt
+        shell: bash
+        run: |
+          VERSION=$(sed -n 's/^set(BLOXCRAFT_VERSION "\([^"]*\)").*/\1/p' CMakeLists.txt)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
       - name: Setup Emscripten
         uses: mymindstorm/setup-emsdk@v14
 
@@ -90,6 +102,7 @@ jobs:
         run: |
           mkdir -p web-dist
           em++ -O3 -std=c++17 \
+            -DBLOXCRAFT_VERSION="\"${VERSION}\"" \
             src/*.cpp src/phys/*.cpp src/level/*.cpp src/character/*.cpp src/particle/*.cpp src/gui/*.cpp src/net/*.cpp \
             -Isrc -Iinclude \
             -s USE_GLFW=3 \

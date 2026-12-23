@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
-project(Bloxcraft_0_0_12a_01)
+project(Bloxcraft)
+
+set(BLOXCRAFT_VERSION "0.0.12a_01")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,7 +15,7 @@ endif()
 include(FetchContent)
 FetchContent_Declare(
         glfw
-        GIT_REPOSITORY https://github.com/glfw/glfw.git
+        GIT_REPOSITORY https://github.com
         GIT_TAG 3.4
 )
 set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
@@ -51,21 +53,22 @@ if(APPLE)
     add_executable(Bloxcraft MACOSX_BUNDLE ${SOURCES})
     target_compile_definitions(Bloxcraft PRIVATE GL_SILENCE_DEPRECATION)
     set_target_properties(Bloxcraft PROPERTIES
-            MACOSX_BUNDLE_GUI_IDENTIFIER "com.bloxcraft.0.0.12a_01"
-            MACOSX_BUNDLE_BUNDLE_NAME "bc-0.0.12a_01"
-            OUTPUT_NAME "0.0.12a_01"
+            MACOSX_BUNDLE_GUI_IDENTIFIER "com.bloxcraft.${BLOXCRAFT_VERSION}"
+            MACOSX_BUNDLE_BUNDLE_NAME "bc-${BLOXCRAFT_VERSION}"
+            OUTPUT_NAME "${BLOXCRAFT_VERSION}"
     )
 elseif(WIN32)
     # WIN32 hides the background black command prompt window when double-clicking the .exe
     add_executable(Bloxcraft WIN32 ${SOURCES})
     target_compile_definitions(Bloxcraft PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
     target_link_options(Bloxcraft PRIVATE "/ENTRY:mainCRTStartup")
-    set_target_properties(Bloxcraft PROPERTIES OUTPUT_NAME "0.0.12a_01")
+    set_target_properties(Bloxcraft PROPERTIES OUTPUT_NAME "${BLOXCRAFT_VERSION}")
 else()
     add_executable(Bloxcraft ${SOURCES})
-    set_target_properties(Bloxcraft PROPERTIES OUTPUT_NAME "0.0.12a_01")
+    set_target_properties(Bloxcraft PROPERTIES OUTPUT_NAME "${BLOXCRAFT_VERSION}")
 endif()
 
+target_compile_definitions(Bloxcraft PRIVATE BLOXCRAFT_VERSION="${BLOXCRAFT_VERSION}")
 target_include_directories(Bloxcraft PRIVATE src include)
 target_link_libraries(Bloxcraft PRIVATE glfw OpenGL::GL)
 if(WIN32)
