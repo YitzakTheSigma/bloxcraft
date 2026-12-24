@@ -20,6 +20,7 @@ public:
     ~LevelRenderer();
 
     void render(Player& player, int layer);
+    void rebuildAll(Player& player);
     void renderSurroundingGround();
     void pick(Player& player);
     void renderHit(const HitResult& h);

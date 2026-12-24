@@ -4,7 +4,7 @@
 class Tesselator {
 public:
     // Must stay <= 65535 so Emscripten WebGL GL_QUADS -> GL_TRIANGLES uint16 index buffer never wraps
-    static constexpr int MAX_VERTICES = 32768;
+    static constexpr int MAX_VERTICES = 65536;
 
 
     float vertexBuffer[MAX_VERTICES * 3];   // X, Y, Z for every vertex
