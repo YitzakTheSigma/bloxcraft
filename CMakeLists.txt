@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(Bloxcraft)
 
-set(BLOXCRAFT_VERSION "0.0.12a_02")
+set(BLOXCRAFT_VERSION "0.0.12a_03")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -83,3 +83,13 @@ add_custom_command(TARGET Bloxcraft POST_BUILD
         "${CMAKE_SOURCE_DIR}/assets/default.gif"
         $<TARGET_FILE_DIR:Bloxcraft>
 )
+
+# Automatically archive the macOS .app bundle into /Applications/Bloxcraft Versions/
+if(APPLE)
+    add_custom_command(TARGET Bloxcraft POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory "/Applications/Bloxcraft Versions"
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "$<TARGET_BUNDLE_DIR:Bloxcraft>"
+            "/Applications/Bloxcraft Versions/$<TARGET_BUNDLE_DIR_NAME:Bloxcraft>"
+    )
+endif()

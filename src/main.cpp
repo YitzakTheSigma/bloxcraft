@@ -73,11 +73,7 @@ void setupFog(int i, int renderDistance, const Level& level, const Player& playe
         glFogi(GL_FOG_MODE, GL_EXP);
         glFogf(GL_FOG_DENSITY, 0.06f * distScale);
         glFogfv(GL_FOG_COLOR, fogCol0);
-        glEnable(GL_LIGHTING);
-        glEnable(GL_COLOR_MATERIAL);
-        float br = 0.5f;
-        float ambient[4] = { br, br, br, 1.0f };
-        glLightModelfv(GL_LIGHT_MODEL_AMBIENT, ambient);
+        glDisable(GL_LIGHTING);
     }
 }
 
@@ -98,7 +94,7 @@ std::optional<HitResult> pickBlock(const Level& level, Player& player, float a) 
     float pz = player.zo + (player.z - player.zo) * a;
 
     float reach = 4.5f;
-    float step = 0.01f;
+    float step = 0.005f;
     int lastX = (int)std::floor(px + dx * 0.3f);
     int lastY = (int)std::floor(py + dy * 0.3f);
     int lastZ = (int)std::floor(pz + dz * 0.3f);
@@ -251,9 +247,18 @@ void renderGui(int width, int height, int paintTexture, GLuint terrainTex, const
 
     t.init();
     Tile* selectedTile = Tile::tiles[paintTexture];
-    if (selectedTile && paintTexture == Tile::bush.id) {
-        selectedTile->render(t, level, 1, 0, 0, 0);
+    if (selectedTile) {
+        if (paintTexture == Tile::bush.id) {
+            selectedTile->render(t, level, 1, 0, 0, 0);
+        } else {
+            for (int face = 0; face < 6; face++) {
+                float shade = (face == 0 || face == 1) ? 1.0f : ((face == 2 || face == 3) ? 0.8f : 0.6f);
+                t.color(shade, shade, shade);
+                selectedTile->renderFace(t, 0, 0, 0, face);
+            }
+        }
     }
+
 
     t.flush();
 
@@ -268,7 +273,7 @@ void renderGui(int width, int height, int paintTexture, GLuint terrainTex, const
     glPushMatrix();
     glTranslatef(2.0f, (float)(screenHeight - 18), 0.0f);
     glScalef(1.0f, 1.0f, 1.0f);
-    font.drawShadow("0.0.12a_02", 0, 0, 0xFFFFFF);
+    font.drawShadow("0.0.12a_03", 0, 0, 0xFFFFFF);
     glPopMatrix();
 
     font.drawShadow(fpsText, 2, screenHeight - 28, 0xFFFFFF);
@@ -417,6 +422,7 @@ s->wasGDown = gDown;
             renderLoadingScreen(window, s->terrainTex, *s->font, *s->mobTesselator, "Generating level", stage);
         });
         s->player->resetPos();
+        s->levelRenderer->rebuildAll(*s->player);
 
         // Reset mobs on new level (0.0.12a_01)
         for (Zombie* z : *s->zombies) {
@@ -554,8 +560,13 @@ s->wasRightDown = rightDown;
     setupFog(0, s->levelRenderer->renderDistance, *s->level, *s->player);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    glDisable(GL_CULL_FACE);
     s->levelRenderer->render(*s->player, 2);
+    glEnable(GL_CULL_FACE);
+    glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
+
 
     glDisable(GL_FOG);
     glDisable(GL_LIGHTING);
@@ -604,7 +615,7 @@ if (!glfwInit()) return -1;
 glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
 glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
 #endif
-GLFWwindow* window = glfwCreateWindow(640, 480, "Bloxcraft 0.0.12a_02", nullptr, nullptr);
+GLFWwindow* window = glfwCreateWindow(640, 480, "Bloxcraft 0.0.12a_03", nullptr, nullptr);
 if (!window) {
 glfwTerminate();
 return -1;
@@ -623,21 +634,25 @@ std::filesystem::current_path(exeDir, ec);
 glEnable(GL_DEPTH_TEST);
 glDepthFunc(GL_LEQUAL);
 glEnable(GL_CULL_FACE);
-Level level(256, 64, 256);
-LevelRenderer levelRenderer(&level);
-ParticleEngine particleEngine(&level);
-Player player(&level);
-std::vector<Zombie*> zombies;
-for (int i = 0; i != 10; i++) {
-float zx = 128.0f + ((float)std::rand() / RAND_MAX - 0.5f) * 256.0f;
-float zz = 128.0f + ((float)std::rand() / RAND_MAX - 0.5f) * 256.0f;
-zombies.push_back(new Zombie(&level, zx, 74.0f, zz));
-}
-Textures textures;
-GLuint charTex = textures.loadTexture("char.png", GL_NEAREST);
-GLuint terrainTex = textures.loadTexture("terrain.png", GL_NEAREST);
-Font font("default.gif", textures);
-Tesselator* mobTesselator = new Tesselator();
+    Level level(256, 64, 256);
+    LevelRenderer levelRenderer(&level);
+    ParticleEngine particleEngine(&level);
+    Player player(&level);
+    std::vector<Zombie*> zombies;
+    for (int i = 0; i != 10; i++) {
+        float zx = 128.0f + ((float)std::rand() / RAND_MAX - 0.5f) * 256.0f;
+        float zz = 128.0f + ((float)std::rand() / RAND_MAX - 0.5f) * 256.0f;
+        zombies.push_back(new Zombie(&level, zx, 74.0f, zz));
+    }
+    Textures textures;
+    GLuint charTex = textures.loadTexture("char.png", GL_NEAREST);
+    GLuint terrainTex = textures.loadTexture("terrain.png", GL_NEAREST);
+    Font font("default.gif", textures);
+    Tesselator* mobTesselator = new Tesselator();
+
+    renderLoadingScreen(window, terrainTex, font, *mobTesselator, "Building terrain", "Meshing chunks..");
+    levelRenderer.rebuildAll(player);
+
 Timer timer(20.0f);
 Server server(25565);
 server.start();

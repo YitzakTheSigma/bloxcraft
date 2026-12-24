@@ -16,7 +16,6 @@ Chunk::Chunk(Level* level, int x0, int y0, int z0, int x1, int y1, int z1)
 }
 
 void Chunk::rebuild(int layer) {
-#ifdef __EMSCRIPTEN__
     t.init();
     for (int x = x0; x < x1; x++) {
         for (int y = y0; y < y1; y++) {
@@ -41,48 +40,12 @@ void Chunk::rebuild(int layer) {
         std::memcpy(cachedColors[layer].data(), t.colorBuffer, count * 3 * sizeof(float));
     }
     t.clear();
-#else
-    GLuint texture = Textures::loadTexture("terrain.png", GL_NEAREST);
-
-    t.init();
-    for (int x = x0; x < x1; x++) {
-        for (int y = y0; y < y1; y++) {
-            for (int z = z0; z < z1; z++) {
-                int tileId = level->getTile(x, y, z);
-                if (tileId > 0 && Tile::tiles[tileId] != nullptr) {
-                    Tile::tiles[tileId]->render(t, *level, layer, x, y, z);
-                }
-            }
-        }
-    }
-
-    isEmpty[layer] = (t.vertices == 0);
-    if (isEmpty[layer]) {
-        t.clear();
-        return;
-    }
-
-    glNewList(lists + layer, GL_COMPILE);
-    glEnable(GL_TEXTURE_2D);
-    glBindTexture(GL_TEXTURE_2D, texture);
-
-    if (layer != 2) {
-        glEnable(GL_ALPHA_TEST);
-        glAlphaFunc(GL_GREATER, 0.5f);
-    }
-    t.flush();
-    if (layer != 2) {
-        glDisable(GL_ALPHA_TEST);
-    }
-
-    glDisable(GL_TEXTURE_2D);
-    glEndList();
-#endif
 }
 
+
+
 void Chunk::render(int layer) {
-    if (dirty) {
-        if (rebuiltThisFrame >= 16) return;
+    if (dirty && layer == 0 && rebuiltThisFrame < 64) {
         dirty = false;
         updates++;
         rebuiltThisFrame++;
@@ -93,7 +56,6 @@ void Chunk::render(int layer) {
 
     if (isEmpty[layer]) return;
 
-#ifdef __EMSCRIPTEN__
     int count = (int)(cachedVerts[layer].size() / 3);
     if (count == 0) return;
 
@@ -124,9 +86,6 @@ void Chunk::render(int layer) {
         glDisable(GL_ALPHA_TEST);
     }
     glDisable(GL_TEXTURE_2D);
-#else
-    glCallList(lists + layer);
-#endif
 }
 
 void Chunk::setDirty() {

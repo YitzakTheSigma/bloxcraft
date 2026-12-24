@@ -49,13 +49,28 @@ void LevelRenderer::render(Player& player, int layer) {
     for (Chunk* chunk : chunks) {
         float cx = (chunk->aabb.x0 + chunk->aabb.x1) * 0.5f - player.x;
         float cz = (chunk->aabb.z0 + chunk->aabb.z1) * 0.5f - player.z;
-        if (cx * cx + cz * cz > maxDistSq) continue;
+        float distSq = cx * cx + cz * cz;
+        if (distSq > maxDistSq) continue;
 
-        if (frustum.cubeInFrustum(chunk->aabb)) {
+        if (distSq < 16384.0f || frustum.cubeInFrustum(chunk->aabb)) {
             chunk->render(layer);
         }
     }
+
 }
+
+void LevelRenderer::rebuildAll(Player& player) {
+    (void)player;
+    for (Chunk* chunk : chunks) {
+        if (!chunk->dirty) continue;
+        chunk->dirty = false;
+        chunk->rebuild(0);
+        chunk->rebuild(1);
+        chunk->rebuild(2);
+    }
+}
+
+
 
 void LevelRenderer::renderSurroundingGround() {
     static bool built = false;
@@ -152,6 +167,8 @@ void LevelRenderer::renderSurroundingGround() {
     // Draw Translucent Ocean in chunks of <= 32768 vertices
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    glDisable(GL_CULL_FACE);
 
     int waterCount = (int)(waterVerts.size() / 3);
     for (int offset = 0; offset < waterCount; offset += 32768) {
@@ -162,10 +179,8 @@ void LevelRenderer::renderSurroundingGround() {
         glDrawArrays(GL_QUADS, 0, batch);
     }
 
-    glDisableClientState(GL_VERTEX_ARRAY);
-    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-    glDisableClientState(GL_COLOR_ARRAY);
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    glEnable(GL_CULL_FACE);
+    glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
     glDisable(GL_TEXTURE_2D);
 }
@@ -245,6 +260,9 @@ void LevelRenderer::pick(Player& player) {
 }
 
 void LevelRenderer::renderHit(const HitResult& h) {
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_ALPHA_TEST);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE);
 
@@ -260,3 +278,4 @@ void LevelRenderer::renderHit(const HitResult& h) {
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
     glDisable(GL_BLEND);
 }
+
