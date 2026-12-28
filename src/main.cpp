@@ -856,6 +856,85 @@ void mainLoop(void* arg) {
         s->lastTime += 1.0;
     }
 }
+
+
+void startGame(GLFWwindow* window) {
+    static Level level(512, 64, 512);
+    static LevelRenderer levelRenderer(&level);
+    static ParticleEngine particleEngine(&level);
+    static Player player(&level);
+    static std::vector<Zombie*> zombies;
+
+    for (int i = 0; i != 10; i++) {
+        float zx = ((float)std::rand() / (float)RAND_MAX) * (float)level.width;
+        float zz = ((float)std::rand() / (float)RAND_MAX) * (float)level.depth;
+        zombies.push_back(new Zombie(&level, zx, 74.0f, zz));
+    }
+
+    Textures textures;
+    GLuint charTex = textures.loadTexture("char.png", GL_NEAREST);
+    GLuint terrainTex = textures.loadTexture("terrain.png", GL_NEAREST);
+    static Font font("default.gif", textures);
+    static Tesselator* mobTesselator = new Tesselator();
+
+    renderLoadingScreen(
+        window, terrainTex, font, *mobTesselator,
+        "Building terrain", "Meshing chunks.."
+    );
+
+    levelRenderer.rebuildAll(player);
+
+    static Timer timer(20.0f);
+    static Server server(25565);
+    server.start();
+
+    static GameState state;
+    state.window = window;
+    state.level = &level;
+    state.levelRenderer = &levelRenderer;
+    state.particleEngine = &particleEngine;
+    state.player = &player;
+    state.zombies = &zombies;
+    state.server = &server;
+    state.charTex = charTex;
+    state.terrainTex = terrainTex;
+    state.font = &font;
+    state.mobTesselator = mobTesselator;
+    state.timer = &timer;
+    state.lastTime = glfwGetTime();
+
+    glfwSetWindowUserPointer(window, &state);
+    glfwSetMouseButtonCallback(window, mouseButtonCallback);
+    glfwSetCursorPosCallback(window, cursorPosCallback);
+
+#ifdef __EMSCRIPTEN__
+    emscripten_set_main_loop_arg(mainLoop, &state, 0, 1);
+#else
+    while (!glfwWindowShouldClose(window)) {
+        mainLoop(&state);
+    }
+
+    server.stop();
+    glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+    glfwPollEvents();
+
+    for (Zombie* z : zombies) {
+        delete z;
+    }
+
+    delete mobTesselator;
+    level.save();
+    glfwDestroyWindow(window);
+    glfwTerminate();
+#endif
+}
+
+#ifdef __EMSCRIPTEN__
+extern "C" EMSCRIPTEN_KEEPALIVE void onIdbfsReady(void* winPtr) {
+    startGame(static_cast<GLFWwindow*>(winPtr));
+}
+#endif
+
 int main(int argc, char** argv) {
     std::srand((unsigned int)std::time(nullptr));
 #ifndef __EMSCRIPTEN__
