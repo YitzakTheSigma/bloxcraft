@@ -9150,12 +9150,38 @@ public:
 
 ==> ./src/level/Chunk.h <==
 #pragma once
-#define GL_GLEXT_PROTOTYPES
+#ifdef _WIN32
+    #ifndef WIN32_LEAN_AND_MEAN
+    #define WIN32_LEAN_AND_MEAN
+    #endif
+    #ifndef NOMINMAX
+    #define NOMINMAX
+    #endif
+    #include <windows.h>
+    #include <cstddef>
+#else
+    #define GL_GLEXT_PROTOTYPES
+#endif
+
 #include <GLFW/glfw3.h>
 #include <vector>
 #include "../phys/AABB.h"
 #include "Level.h"
 #include "Tesselator.h"
+
+#ifdef _WIN32
+    #ifndef GL_ARRAY_BUFFER
+    #define GL_ARRAY_BUFFER 0x8892
+    #endif
+    #ifndef GL_STATIC_DRAW
+    #define GL_STATIC_DRAW 0x88E4
+    #endif
+    typedef ptrdiff_t GLsizeiptr;
+typedef void (APIENTRY *PFNGLGENBUFFERSPROC)(GLsizei n, GLuint *buffers);
+typedef void (APIENTRY *PFNGLDELETEBUFFERSPROC)(GLsizei n, const GLuint *buffers);
+typedef void (APIENTRY *PFNGLBINDBUFFERPROC)(GLenum target, GLuint buffer);
+typedef void (APIENTRY *PFNGLBUFFERDATAPROC)(GLenum target, GLsizeiptr size, const void *data, GLenum usage);
+#endif
 
 class Chunk {
 public:
@@ -9172,6 +9198,8 @@ public:
     static Tesselator t;
     static int rebuiltThisFrame;
     static int updates;
+
+    static void initVBO();
 
     Chunk(Level* level, int x0, int y0, int z0, int x1, int y1, int z1);
     ~Chunk();
@@ -9677,6 +9705,7 @@ private:
 #include "LevelRenderer.h"
 #include "Frustum.h"
 #include "../Textures.h"
+#include "stb_image.h"
 #include <algorithm>
 #include "Tile.h"
 #include <cmath>
@@ -9774,8 +9803,6 @@ void LevelRenderer::rebuildAll(Player& player) {
     }
 }
 
-
-
 void LevelRenderer::renderSurroundingGround() {
     static int builtWidth = -1;
     static int builtDepth = -1;
@@ -9786,17 +9813,10 @@ void LevelRenderer::renderSurroundingGround() {
 
     // Create dedicated 16x16 repeating textures for bedrock & water once
     if (bedTexId == 0 || waterTexId == 0) {
-        GLuint atlas = Textures::loadTexture("terrain.png", GL_NEAREST);
-        glBindTexture(GL_TEXTURE_2D, atlas);
+        int atlasW = 0, atlasH = 0, channels = 0;
+        unsigned char* pixels = stbi_load("terrain.png", &atlasW, &atlasH, &channels, 4);
 
-        int atlasW = 0, atlasH = 0;
-        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &atlasW);
-        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &atlasH);
-
-        if (atlasW > 0 && atlasH > 0) {
-            std::vector<unsigned char> pixels(atlasW * atlasH * 4);
-            glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-
+        if (pixels && atlasW > 0 && atlasH > 0) {
             int tileW = atlasW / 16;
             int tileH = atlasH / 16;
 
@@ -9824,6 +9844,7 @@ void LevelRenderer::renderSurroundingGround() {
 
             bedTexId = createSubTexture(Tile::bedrock.tex);
             waterTexId = createSubTexture(Tile::water.tex);
+            stbi_image_free(pixels);
         }
     }
 
@@ -9979,15 +10000,12 @@ void LevelRenderer::renderHit(const HitResult& h) {
     glDisable(GL_ALPHA_TEST);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-
     glColor4f(0.0f, 0.0f, 0.0f, 0.4f);
     glLineWidth(1.5f);
-
     float pad = 0.002f;
     float x0 = (float)h.x - pad, x1 = (float)h.x + 1.0f + pad;
     float y0 = (float)h.y - pad, y1 = (float)h.y + 1.0f + pad;
     float z0 = (float)h.z - pad, z1 = (float)h.z + 1.0f + pad;
-
     glBegin(GL_LINES);
     // Bottom loop
     glVertex3f(x0, y0, z0); glVertex3f(x1, y0, z0);
@@ -10005,13 +10023,9 @@ void LevelRenderer::renderHit(const HitResult& h) {
     glVertex3f(x1, y0, z1); glVertex3f(x1, y1, z1);
     glVertex3f(x0, y0, z1); glVertex3f(x0, y1, z1);
     glEnd();
-
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
     glDisable(GL_BLEND);
 }
-
-
-
 ==> ./src/level/Frustum.cpp <==
 #include "Frustum.h"
 #include <GLFW/glfw3.h>
@@ -10114,13 +10128,32 @@ bool Frustum::cubeInFrustum(const AABB& aabb) const {
 #include "../Textures.h"
 #include <vector>
 
+#ifdef _WIN32
+static PFNGLGENBUFFERSPROC glGenBuffers = nullptr;
+static PFNGLDELETEBUFFERSPROC glDeleteBuffers = nullptr;
+static PFNGLBINDBUFFERPROC glBindBuffer = nullptr;
+static PFNGLBUFFERDATAPROC glBufferData = nullptr;
+#endif
+
 Tesselator Chunk::t;
 int Chunk::rebuiltThisFrame = 0;
 int Chunk::updates = 0;
 
+void Chunk::initVBO() {
+#ifdef _WIN32
+    if (!glGenBuffers) {
+        glGenBuffers = (PFNGLGENBUFFERSPROC)glfwGetProcAddress("glGenBuffers");
+        glDeleteBuffers = (PFNGLDELETEBUFFERSPROC)glfwGetProcAddress("glDeleteBuffers");
+        glBindBuffer = (PFNGLBINDBUFFERPROC)glfwGetProcAddress("glBindBuffer");
+        glBufferData = (PFNGLBUFFERDATAPROC)glfwGetProcAddress("glBufferData");
+    }
+#endif
+}
+
 Chunk::Chunk(Level* level, int x0, int y0, int z0, int x1, int y1, int z1)
     : aabb((float)x0, (float)y0, (float)z0, (float)x1, (float)y1, (float)z1),
       level(level), x0(x0), y0(y0), z0(z0), x1(x1), y1(y1), z1(z1) {
+    initVBO();
     glGenBuffers(3, vbo);
 }
 

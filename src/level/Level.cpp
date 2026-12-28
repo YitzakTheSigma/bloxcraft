@@ -7,6 +7,12 @@
 #include <cstdlib>
 #include <queue>
 #include <tuple>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+static const char* SAVE_DIR = "/save/";
+#else
+static const char* SAVE_DIR = "";
+#endif
 
 Level::Level(int w, int h, int d) : width(w), height(h), depth(d), waterLevel(h / 2) {
     blocks.resize(w * h * d, 0);
@@ -220,14 +226,15 @@ void Level::generateMap(std::function<void(const std::string&, int)> progressCal
 
 
 static std::string getSlotFilename(int slot) {
+    std::string dir(SAVE_DIR);
     if (slot == 0) {
-        std::ifstream f("level_0.dat", std::ios::binary);
+        std::ifstream f(dir + "level_0.dat", std::ios::binary);
         if (!f.is_open()) {
-            std::ifstream legacy("level.dat", std::ios::binary);
-            if (legacy.is_open()) return "level.dat";
+            std::ifstream legacy(dir + "level.dat", std::ios::binary);
+            if (legacy.is_open()) return dir + "level.dat";
         }
     }
-    return "level_" + std::to_string(slot) + ".dat";
+    return dir + "level_" + std::to_string(slot) + ".dat";
 }
 
 bool Level::hasSave(int slot) const {
@@ -277,10 +284,16 @@ void Level::load(int slot) {
 }
 
 void Level::save(int slot) {
-    std::string filename = (slot == 0) ? "level.dat" : ("level_" + std::to_string(slot) + ".dat");
-    std::ofstream file(filename, std::ios::binary);
-    if (!file.is_open()) return;
-    file.write(reinterpret_cast<const char*>(blocks.data()), blocks.size());
+    std::string dir(SAVE_DIR);
+    std::string filename = (slot == 0) ? (dir + "level.dat") : (dir + "level_" + std::to_string(slot) + ".dat");
+    {
+        std::ofstream file(filename, std::ios::binary);
+        if (!file.is_open()) return;
+        file.write(reinterpret_cast<const char*>(blocks.data()), blocks.size());
+    }
+#ifdef __EMSCRIPTEN__
+    EM_ASM({ FS.syncfs(function (err) {}); });
+#endif
 }
 
 

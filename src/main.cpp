@@ -300,11 +300,7 @@ void renderPauseMenu(GLFWwindow* window, int screenWidth, int screenHeight, Font
     };
 
     std::vector<Button> buttons;
-#ifdef __EMSCRIPTEN__
-    bool canSaveLoad = false;
-#else
     bool canSaveLoad = true;
-#endif
 
     if (pauseMenuState == 0) {
         buttons = {
@@ -544,14 +540,12 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
                     }
                     resumeGame();
                 }
-#ifndef __EMSCRIPTEN__
                 else if (guiY >= screenHeight / 2 && guiY <= screenHeight / 2 + btnH) {
                     s->pauseMenuState = 1; // Save level..
                 }
                 else if (guiY >= screenHeight / 2 - 24 && guiY <= screenHeight / 2 - 24 + btnH) {
                     s->pauseMenuState = 2; // Load level..
                 }
-#endif
                 else if (guiY >= screenHeight / 2 - 60 && guiY <= screenHeight / 2 - 60 + btnH) {
                     resumeGame();
                 }
@@ -887,6 +881,13 @@ std::filesystem::current_path(exeDir, ec);
 glEnable(GL_DEPTH_TEST);
 glDepthFunc(GL_LEQUAL);
 glEnable(GL_CULL_FACE);
+#ifdef __EMSCRIPTEN__
+    EM_ASM(
+        try { FS.mkdir('/save'); } catch (e) {}
+        FS.mount(IDBFS, {}, '/save');
+        FS.syncfs(true, function (err) {});
+        );
+#endif
     Level level(512, 64, 512);
     LevelRenderer levelRenderer(&level);
     ParticleEngine particleEngine(&level);
