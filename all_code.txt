@@ -2,7 +2,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(Bloxcraft)
 
-set(BLOXCRAFT_VERSION "0.0.13a-dev3")
+set(BLOXCRAFT_VERSION "0.0.13a")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -8081,7 +8081,7 @@ bool Server::start() {
 
     setNonBlocking(listenSocket);
     running = true;
-    std::cout << "[Server] Started listening on port " << port << " (0.0.12a-dev1)\n";
+    std::cout << "[Server] Started listening on port " << port << " (0.0.13a)\n";
     return true;
 #endif
 }
@@ -8122,7 +8122,7 @@ void Server::tick() {
         clients.push_back({ clientSock, "" });
         std::cout << "[Server] Client connected.\n";
 
-        std::string welcome = "Welcome to Bloxcraft 0.0.11a!\n";
+        std::string welcome = "Welcome to Bloxcraft 0.0.13a!\n";
         send(clientSock, welcome.c_str(), static_cast<int>(welcome.size()), 0);
         broadcast("Player joined the game.\n");
     }
@@ -9195,10 +9195,8 @@ Level::Level(int w, int h, int d) : width(w), height(h), depth(d), waterLevel(h 
     blocks.resize(w * h * d, 0);
     lightDepths.resize(w * d, 0);
 
-    std::ifstream file("level.dat", std::ios::binary);
-    if (file.is_open()) {
-        file.close();
-        load();
+    if (hasSave(0)) {
+        load(0);
     } else {
         generateMap();
     }
@@ -9404,8 +9402,24 @@ void Level::generateMap(std::function<void(const std::string&, int)> progressCal
 }
 
 
-void Level::load() {
-    std::ifstream file("level.dat", std::ios::binary);
+static std::string getSlotFilename(int slot) {
+    if (slot == 0) {
+        std::ifstream f("level_0.dat", std::ios::binary);
+        if (!f.is_open()) {
+            std::ifstream legacy("level.dat", std::ios::binary);
+            if (legacy.is_open()) return "level.dat";
+        }
+    }
+    return "level_" + std::to_string(slot) + ".dat";
+}
+
+bool Level::hasSave(int slot) const {
+    std::ifstream file(getSlotFilename(slot), std::ios::binary);
+    return file.is_open();
+}
+
+void Level::load(int slot) {
+    std::ifstream file(getSlotFilename(slot), std::ios::binary);
     if (!file.is_open()) return;
     file.read(reinterpret_cast<char*>(blocks.data()), blocks.size());
 
@@ -9445,12 +9459,13 @@ void Level::load() {
     }
 }
 
-
-void Level::save() {
-    std::ofstream file("level.dat", std::ios::binary);
+void Level::save(int slot) {
+    std::string filename = (slot == 0) ? "level.dat" : ("level_" + std::to_string(slot) + ".dat");
+    std::ofstream file(filename, std::ios::binary);
     if (!file.is_open()) return;
     file.write(reinterpret_cast<const char*>(blocks.data()), blocks.size());
 }
+
 
 void Level::calcLightDepths(int x0, int z0, int x1, int z1) {
     int maxX = std::min(width, x0 + x1);
@@ -10220,8 +10235,9 @@ public:
 
     void resize(int w, int h, int d);
     void generateMap(std::function<void(const std::string&, int)> progressCallback = nullptr);
-    void load();
-    void save();
+    void load(int slot = 0);
+    void save(int slot = 0);
+    bool hasSave(int slot) const;
     void calcLightDepths(int x0, int z0, int x1, int z1);
     void addListener(LevelListener* listener);
     void removeListener(LevelListener* listener);
@@ -11299,15 +11315,13 @@ void renderLoadingScreen(GLFWwindow* window, GLuint terrainTex, Font& font, Tess
 
 
 
-// vvv INSERT THIS FUNCTION HERE vvv
-void renderPauseMenu(GLFWwindow* window, int screenWidth, int screenHeight, Font& font) {
+void renderPauseMenu(GLFWwindow* window, int screenWidth, int screenHeight, Font& font, const Level& level, int pauseMenuState) {
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
     glDisable(GL_TEXTURE_2D);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-    // 0.0.13a-dev dark translucent background gradient (no "Game menu" text)
     glBegin(GL_QUADS);
     glColor4f(0.02f, 0.02f, 0.02f, 0.65f);
     glVertex2f(0.0f, (float)screenHeight);
@@ -11330,12 +11344,29 @@ void renderPauseMenu(GLFWwindow* window, int screenWidth, int screenHeight, Font
         bool enabled;
     };
 
-    Button buttons[4] = {
-        { "Generate new level...", screenHeight / 2 + 24, true },
-        { "Save level..",          screenHeight / 2,      false },
-        { "Load level..",          screenHeight / 2 - 24, false },
-        { "Back to game",          screenHeight / 2 - 60, true }
-    };
+    std::vector<Button> buttons;
+#ifdef __EMSCRIPTEN__
+    bool canSaveLoad = false;
+#else
+    bool canSaveLoad = true;
+#endif
+
+    if (pauseMenuState == 0) {
+        buttons = {
+            { "Generate new level...", screenHeight / 2 + 24, true },
+            { "Save level..",          screenHeight / 2,      canSaveLoad },
+            { "Load level..",          screenHeight / 2 - 24, canSaveLoad },
+            { "Back to game",          screenHeight / 2 - 60, true }
+        };
+    } else {
+        for (int i = 0; i < 5; i++) {
+            bool exists = level.hasSave(i);
+            std::string label = "Slot " + std::to_string(i + 1) + (exists ? "" : " (Empty)");
+            bool enabled = (pauseMenuState == 1) ? true : exists;
+            buttons.push_back({ label, screenHeight / 2 + 48 - i * 24, enabled });
+        }
+        buttons.push_back({ "Cancel", screenHeight / 2 - 84, true });
+    }
 
     int btnW = 200;
     int btnH = 20;
@@ -11372,9 +11403,9 @@ void renderPauseMenu(GLFWwindow* window, int screenWidth, int screenHeight, Font
     glEnable(GL_CULL_FACE);
     glEnable(GL_DEPTH_TEST);
 }
-// ^^^ END INSERT ^^^
 
-void renderGui(GLFWwindow* window, int width, int height, int paintTexture, GLuint terrainTex, const Level& level, Tesselator& t, Font& font, const std::string& fpsText, bool paused) {
+
+void renderGui(GLFWwindow* window, int width, int height, int paintTexture, GLuint terrainTex, const Level& level, Tesselator& t, Font& font, const std::string& fpsText, bool paused, int pauseMenuState) {
 
     int screenWidth = width * 240 / height;
     int screenHeight = 240;
@@ -11434,7 +11465,7 @@ void renderGui(GLFWwindow* window, int width, int height, int paintTexture, GLui
     font.drawShadow(fpsText, 2, screenHeight - 28, 0xFFFFFF);
 
     if (paused) {
-        renderPauseMenu(window, screenWidth, screenHeight, font); // <--- DRAW PAUSE MENU
+        renderPauseMenu(window, screenWidth, screenHeight, font, level, pauseMenuState);
     } else {
         // 3. Guaranteed pixel-symmetrical Crosshair (+) via GL_QUADS
         glDisable(GL_TEXTURE_2D);
@@ -11499,6 +11530,7 @@ struct GameState {
     bool yAxisInverted = false;
     bool isFullscreen = false;
     bool paused = false;
+    int pauseMenuState = 0; // 0 = Main pause menu, 1 = Save slots, 2 = Load slots
     bool mouseLocked = false;
     bool firstMouse = true;
     double lastMouseX = 0.0;
@@ -11527,40 +11559,66 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
         int btnH = 20;
         int btnX = (screenWidth - btnW) / 2;
 
+        auto resumeGame = [&]() {
+            s->paused = false;
+            s->pauseMenuState = 0;
+            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+            if (glfwRawMouseMotionSupported()) glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
+            s->mouseLocked = true;
+            s->firstMouse = true;
+            s->wasLeftDown = true;
+        };
+
         if (guiX >= btnX && guiX <= btnX + btnW) {
-            // "Generate new level..." (32x64x512 flat world)
-            if (guiY >= screenHeight / 2 + 24 && guiY <= screenHeight / 2 + 24 + btnH) {
-                s->level->resize(512, 64, 512);
-                s->levelRenderer->resetChunks();
-                s->level->generateMap([&](const std::string& stage, int progress) {
-                    renderLoadingScreen(window, s->terrainTex, *s->font, *s->mobTesselator, "Generating level", stage, progress);
-                });
-                s->player->resetPos();
-                s->levelRenderer->rebuildAll(*s->player);
+            if (s->pauseMenuState == 0) {
+                if (guiY >= screenHeight / 2 + 24 && guiY <= screenHeight / 2 + 24 + btnH) {
+                    s->level->resize(512, 64, 512);
+                    s->levelRenderer->resetChunks();
+                    s->level->generateMap([&](const std::string& stage, int progress) {
+                        renderLoadingScreen(window, s->terrainTex, *s->font, *s->mobTesselator, "Generating level", stage, progress);
+                    });
+                    s->player->resetPos();
+                    s->levelRenderer->rebuildAll(*s->player);
 
-                for (Zombie* z : *s->zombies) delete z;
-                s->zombies->clear();
-                for (int i = 0; i < 10; i++) {
-                    float zx = (float)(std::rand() % s->level->width);
-                    float zz = (float)(std::rand() % s->level->depth);
-                    s->zombies->push_back(new Zombie(s->level, zx, 74.0f, zz));
+                    for (Zombie* z : *s->zombies) delete z;
+                    s->zombies->clear();
+                    for (int i = 0; i < 10; i++) {
+                        float zx = (float)(std::rand() % s->level->width);
+                        float zz = (float)(std::rand() % s->level->depth);
+                        s->zombies->push_back(new Zombie(s->level, zx, 74.0f, zz));
+                    }
+                    resumeGame();
                 }
-
-                s->paused = false;
-                glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
-                if (glfwRawMouseMotionSupported()) glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
-                s->mouseLocked = true;
-                s->firstMouse = true;
-                s->wasLeftDown = true;
-            }
-            // "Back to game"
-            else if (guiY >= screenHeight / 2 - 60 && guiY <= screenHeight / 2 - 60 + btnH) {
-                s->paused = false;
-                glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
-                if (glfwRawMouseMotionSupported()) glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
-                s->mouseLocked = true;
-                s->firstMouse = true;
-                s->wasLeftDown = true;
+#ifndef __EMSCRIPTEN__
+                else if (guiY >= screenHeight / 2 && guiY <= screenHeight / 2 + btnH) {
+                    s->pauseMenuState = 1; // Save level..
+                }
+                else if (guiY >= screenHeight / 2 - 24 && guiY <= screenHeight / 2 - 24 + btnH) {
+                    s->pauseMenuState = 2; // Load level..
+                }
+#endif
+                else if (guiY >= screenHeight / 2 - 60 && guiY <= screenHeight / 2 - 60 + btnH) {
+                    resumeGame();
+                }
+            } else {
+                for (int i = 0; i < 5; i++) {
+                    int by = screenHeight / 2 + 48 - i * 24;
+                    if (guiY >= by && guiY <= by + btnH) {
+                        if (s->pauseMenuState == 1) {
+                            s->level->save(i);
+                            resumeGame();
+                        } else if (s->pauseMenuState == 2 && s->level->hasSave(i)) {
+                            s->level->load(i);
+                            s->player->resetPos();
+                            s->levelRenderer->rebuildAll(*s->player);
+                            resumeGame();
+                        }
+                        break;
+                    }
+                }
+                if (guiY >= screenHeight / 2 - 84 && guiY <= screenHeight / 2 - 84 + btnH) {
+                    s->pauseMenuState = 0; // Cancel
+                }
             }
         }
         return;
@@ -11678,6 +11736,7 @@ void mainLoop(void* arg) {
     if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
         if (!s->paused) {
             s->paused = true;
+            s->pauseMenuState = 0;
             s->mouseLocked = false;
             glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
         }
@@ -11831,7 +11890,7 @@ void mainLoop(void* arg) {
         }
     }
 
-    renderGui(window, width, height, s->paintTexture, s->terrainTex, *s->level, *s->mobTesselator, *s->font, s->fpsText, s->paused);
+    renderGui(window, width, height, s->paintTexture, s->terrainTex, *s->level, *s->mobTesselator, *s->font, s->fpsText, s->paused, s->pauseMenuState);
 
     glfwSwapBuffers(window);
     glfwPollEvents();
