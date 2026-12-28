@@ -45,7 +45,8 @@ void Entity::move(float xa, float ya, float za) {
     float yaOrg = ya;
     float zaOrg = za;
 
-    std::vector<AABB> aABBs = level->getCubes(this->bb.expand(xa, ya, za));
+static std::vector<AABB> aABBs;
+    level->getCubes(this->bb.expand(xa, ya, za), aABBs);
 
     for (size_t i = 0; i != aABBs.size(); i++) {
         ya = aABBs[i].clipYCollide(this->bb, ya);

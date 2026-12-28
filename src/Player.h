@@ -4,6 +4,9 @@
 
 class Player : public Entity {
 public:
+    bool wasRDown = false;
+    bool wasSpaceDown = false;
+
     Player(Level* level);
     void tick(GLFWwindow* window);
 };

@@ -26,9 +26,11 @@ public:
     Level(int w, int h, int d);
     ~Level();
 
+    void resize(int w, int h, int d);
     void generateMap(std::function<void(const std::string&, int)> progressCallback = nullptr);
-    void load();
-    void save();
+    void load(int slot = 0);
+    void save(int slot = 0);
+    bool hasSave(int slot) const;
     void calcLightDepths(int x0, int z0, int x1, int z1);
     void addListener(LevelListener* listener);
     void removeListener(LevelListener* listener);
@@ -41,7 +43,7 @@ public:
     bool isInWater(const AABB& box) const;
     bool isInLava(const AABB& box) const;
 
-    std::vector<AABB> getCubes(const AABB& aABB) const;
+    void getCubes(const AABB& aABB, std::vector<AABB>& outCubes) const;
     float getBrightness(int x, int y, int z) const;
     bool isLit(int x, int y, int z) const;
     void setTile(int x, int y, int z, int type);

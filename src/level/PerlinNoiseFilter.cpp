@@ -1,12 +1,14 @@
 #include "PerlinNoiseFilter.h"
 #include <cstdlib>
+#include <algorithm>
 
 PerlinNoiseFilter::PerlinNoiseFilter(int levels) : levels(levels) {}
 
 std::vector<int> PerlinNoiseFilter::read(int width, int height) {
     std::vector<int> tmp(width * height, 0);
     int level = levels;
-    int step = width >> level;
+    int baseDim = std::min(width, height);
+    int step = std::max(2, baseDim >> level);
 
     for (int y = 0; y < height; y += step) {
         for (int x = 0; x < width; x += step) {
@@ -14,7 +16,7 @@ std::vector<int> PerlinNoiseFilter::read(int width, int height) {
         }
     }
 
-    for (step = width >> level; step > 1; step /= 2) {
+    for (; step > 1; step /= 2) {
         int val = 256 * (step << level);
         int ss = step / 2;
 
@@ -25,7 +27,7 @@ std::vector<int> PerlinNoiseFilter::read(int width, int height) {
                 int dl = tmp[(x + 0) % width + (y + step) % height * width];
                 int dr = tmp[(x + step) % width + (y + step) % height * width];
                 int m = (ul + dl + ur + dr) / 4 + (std::rand() % 256 - 128) * val / 256;
-                tmp[(x + ss) + (y + ss) * width] = m;
+                tmp[((x + ss) % width) + ((y + ss) % height) * width] = m;
             }
         }
 
@@ -41,8 +43,8 @@ std::vector<int> PerlinNoiseFilter::read(int width, int height) {
                 int u = (c + r + m + mu) / 4 + (std::rand() % 256 - 128) * val / 256;
                 int l = (c + d + m + ml) / 4 + (std::rand() % 256 - 128) * val / 256;
 
-                tmp[(x + ss) + y * width] = u;
-                tmp[x + (y + ss) * width] = l;
+                tmp[((x + ss) % width) + y * width] = u;
+                tmp[x + ((y + ss) % height) * width] = l;
             }
         }
     }

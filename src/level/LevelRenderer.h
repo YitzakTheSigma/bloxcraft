@@ -19,6 +19,7 @@ public:
     LevelRenderer(Level* level);
     ~LevelRenderer();
 
+    void resetChunks();
     void render(Player& player, int layer);
     void rebuildAll(Player& player);
     void renderSurroundingGround();

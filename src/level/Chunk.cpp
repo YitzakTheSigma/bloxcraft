@@ -1,7 +1,7 @@
 #include "Chunk.h"
 #include "Tile.h"
 #include "../Textures.h"
-#include <cstring>
+#include <vector>
 
 Tesselator Chunk::t;
 int Chunk::rebuiltThisFrame = 0;
@@ -10,9 +10,11 @@ int Chunk::updates = 0;
 Chunk::Chunk(Level* level, int x0, int y0, int z0, int x1, int y1, int z1)
     : aabb((float)x0, (float)y0, (float)z0, (float)x1, (float)y1, (float)z1),
       level(level), x0(x0), y0(y0), z0(z0), x1(x1), y1(y1), z1(z1) {
-#ifndef __EMSCRIPTEN__
-    lists = glGenLists(3);
-#endif
+    glGenBuffers(3, vbo);
+}
+
+Chunk::~Chunk() {
+    glDeleteBuffers(3, vbo);
 }
 
 void Chunk::rebuild(int layer) {
@@ -29,20 +31,28 @@ void Chunk::rebuild(int layer) {
     }
 
     int count = t.vertices;
+    vertexCount[layer] = count;
     isEmpty[layer] = (count == 0);
-    cachedVerts[layer].resize(count * 3);
-    cachedTex[layer].resize(count * 2);
-    cachedColors[layer].resize(count * 3);
 
     if (count > 0) {
-        std::memcpy(cachedVerts[layer].data(), t.vertexBuffer, count * 3 * sizeof(float));
-        std::memcpy(cachedTex[layer].data(), t.texCoordBuffer, count * 2 * sizeof(float));
-        std::memcpy(cachedColors[layer].data(), t.colorBuffer, count * 3 * sizeof(float));
+        // Interleave Pos(3) + UV(2) + Color(3) = 8 floats per vertex
+        std::vector<float> interleaved(count * 8);
+        for (int i = 0; i < count; i++) {
+            interleaved[i * 8 + 0] = t.vertexBuffer[i * 3 + 0];
+            interleaved[i * 8 + 1] = t.vertexBuffer[i * 3 + 1];
+            interleaved[i * 8 + 2] = t.vertexBuffer[i * 3 + 2];
+            interleaved[i * 8 + 3] = t.texCoordBuffer[i * 2 + 0];
+            interleaved[i * 8 + 4] = t.texCoordBuffer[i * 2 + 1];
+            interleaved[i * 8 + 5] = t.colorBuffer[i * 3 + 0];
+            interleaved[i * 8 + 6] = t.colorBuffer[i * 3 + 1];
+            interleaved[i * 8 + 7] = t.colorBuffer[i * 3 + 2];
+        }
+        glBindBuffer(GL_ARRAY_BUFFER, vbo[layer]);
+        glBufferData(GL_ARRAY_BUFFER, interleaved.size() * sizeof(float), interleaved.data(), GL_STATIC_DRAW);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
     }
     t.clear();
 }
-
-
 
 void Chunk::render(int layer) {
     if (dirty && layer == 0 && rebuiltThisFrame < 64) {
@@ -54,41 +64,18 @@ void Chunk::render(int layer) {
         rebuild(2);
     }
 
-    if (isEmpty[layer]) return;
+    if (isEmpty[layer] || vertexCount[layer] == 0) return;
 
-    int count = (int)(cachedVerts[layer].size() / 3);
-    if (count == 0) return;
+    glBindBuffer(GL_ARRAY_BUFFER, vbo[layer]);
+    int stride = 8 * sizeof(float);
+    glVertexPointer(3, GL_FLOAT, stride, (void*)0);
+    glTexCoordPointer(2, GL_FLOAT, stride, (void*)(3 * sizeof(float)));
+    glColorPointer(3, GL_FLOAT, stride, (void*)(5 * sizeof(float)));
 
-    GLuint texture = Textures::loadTexture("terrain.png", GL_NEAREST);
-    glEnable(GL_TEXTURE_2D);
-    glBindTexture(GL_TEXTURE_2D, texture);
-    if (layer != 2) {
-        glEnable(GL_ALPHA_TEST);
-        glAlphaFunc(GL_GREATER, 0.5f);
-    }
-
-    glVertexPointer(3, GL_FLOAT, 0, cachedVerts[layer].data());
-    glEnableClientState(GL_VERTEX_ARRAY);
-
-    glTexCoordPointer(2, GL_FLOAT, 0, cachedTex[layer].data());
-    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-
-    glColorPointer(3, GL_FLOAT, 0, cachedColors[layer].data());
-    glEnableClientState(GL_COLOR_ARRAY);
-
-    glDrawArrays(GL_QUADS, 0, count);
-
-    glDisableClientState(GL_VERTEX_ARRAY);
-    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-    glDisableClientState(GL_COLOR_ARRAY);
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-    if (layer != 2) {
-        glDisable(GL_ALPHA_TEST);
-    }
-    glDisable(GL_TEXTURE_2D);
+    glDrawArrays(GL_QUADS, 0, vertexCount[layer]);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
 
 void Chunk::setDirty() {
     dirty = true;
 }
-

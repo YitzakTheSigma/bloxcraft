@@ -85,7 +85,7 @@ bool Server::start() {
 
     setNonBlocking(listenSocket);
     running = true;
-    std::cout << "[Server] Started listening on port " << port << " (0.0.12a-dev1)\n";
+    std::cout << "[Server] Started listening on port " << port << " (0.0.13a)\n";
     return true;
 #endif
 }
@@ -126,7 +126,7 @@ void Server::tick() {
         clients.push_back({ clientSock, "" });
         std::cout << "[Server] Client connected.\n";
 
-        std::string welcome = "Welcome to Bloxcraft 0.0.11a!\n";
+        std::string welcome = "Welcome to Bloxcraft 0.0.13a!\n";
         send(clientSock, welcome.c_str(), static_cast<int>(welcome.size()), 0);
         broadcast("Player joined the game.\n");
     }

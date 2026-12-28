@@ -12,10 +12,8 @@ Level::Level(int w, int h, int d) : width(w), height(h), depth(d), waterLevel(h 
     blocks.resize(w * h * d, 0);
     lightDepths.resize(w * d, 0);
 
-    std::ifstream file("level.dat", std::ios::binary);
-    if (file.is_open()) {
-        file.close();
-        load();
+    if (hasSave(0)) {
+        load(0);
     } else {
         generateMap();
     }
@@ -28,6 +26,8 @@ void Level::floodFillLiquid(int startX, int startY, int startZ, int liquidId, in
     if (startX < 1 || startY < 1 || startZ < 1 || startX >= width - 1 || startY >= height - 1 || startZ >= depth - 1) return;
     int startIdx = (startY * depth + startZ) * width + startX;
     if (blocks[startIdx] != 0) return;
+
+    bool isLava = (liquidId == Tile::lava.id || liquidId == Tile::calmLava.id);
 
     std::queue<std::tuple<int, int, int>> q;
     blocks[startIdx] = (uint8_t)liquidId;
@@ -52,14 +52,29 @@ void Level::floodFillLiquid(int startX, int startY, int startZ, int liquidId, in
             int nz = z + dirs[i][2];
             if (nx >= 1 && ny >= 1 && nz >= 1 && nx < width - 1 && ny <= maxY && nz < depth - 1) {
                 int idx = (ny * depth + nz) * width + nx;
-                if (blocks[idx] == 0) {
+                uint8_t existing = blocks[idx];
+                if (existing == 0) {
                     blocks[idx] = (uint8_t)liquidId;
                     q.emplace(nx, ny, nz);
                     filled++;
+                } else if (Tile::tiles[existing] != nullptr && Tile::tiles[existing]->isLiquid()) {
+                    // Water next to lava produces stone during world generation
+                    if (Tile::tiles[existing]->isLava() != isLava) {
+                        blocks[idx] = (uint8_t)Tile::rock.id;
+                    }
                 }
             }
         }
     }
+}
+
+void Level::resize(int w, int h, int d) {
+    width = w;
+    height = h;
+    depth = d;
+    waterLevel = h / 2;
+    blocks.assign(w * h * d, 0);
+    lightDepths.assign(w * d, 0);
 }
 
 void Level::generateMap(std::function<void(const std::string&, int)> progressCallback) {
@@ -74,39 +89,31 @@ void Level::generateMap(std::function<void(const std::string&, int)> progressCal
     if (progressCallback) progressCallback("Eroding..", 25);
     for (int x = 0; x < width; x++) {
         for (int z = 0; z < depth; z++) {
-            float dx = ((float)x / (float)width - 0.5f) * 2.0f;
-            float dz = ((float)z / (float)depth - 0.5f) * 2.0f;
-            float dist = std::sqrt(dx * dx + dz * dz);
-            float islandFalloff = std::pow(std::min(dist, 1.5f), 2.2f) * 26.0f;
-
             int dh1 = heightMap1[x + z * width];
             int dh2 = heightMap2[x + z * width];
             int cfh = cf[x + z * width];
 
             if (cfh < 128) dh2 = dh1;
             int dh = (dh2 > dh1) ? dh2 : dh1;
-            dh = dh / 6 + waterLevel - 6 - (int)islandFalloff;
+            dh = dh / 8 + waterLevel;
 
             if (dh < 2) dh = 2;
             if (dh >= height - 1) dh = height - 2;
 
-            // Terrain always generates at least 1 block above ocean level
-            if (dh == waterLevel) {
-                dh = waterLevel + 1;
-            }
-
-            int rh = rockMap[x + z * width] / 8 + waterLevel - 10 - (int)islandFalloff;
-            if (rh > dh - 2) rh = dh - 2;
+            // Uniform dirt thickness; always at least a single block of dirt between grass and stone
+            int dirtThickness = rockMap[x + z * width] / 64 + 1;
+            if (dirtThickness < 1) dirtThickness = 1;
+            int rh = dh - 1 - dirtThickness;
+            if (rh < 1) rh = 1;
 
             for (int y = 0; y < height; y++) {
                 int i = (y * depth + z) * width + x;
                 int id = 0;
 
-                bool isBorder = (x == 0 || x == width - 1 || z == 0 || z == depth - 1);
-                if (y == 0 || (isBorder && y <= waterLevel - 2)) {
+                if (y == 0) {
                     id = Tile::bedrock.id;
                 } else if (y == dh) {
-                    id = (dh > waterLevel) ? Tile::grass.id : Tile::dirt.id;
+                    id = (dh >= waterLevel) ? Tile::grass.id : Tile::dirt.id;
                 } else if (y < dh && y > rh) {
                     id = Tile::dirt.id;
                 } else if (y <= rh) {
@@ -180,9 +187,9 @@ void Level::generateMap(std::function<void(const std::string&, int)> progressCal
     for (int i = 0; i < width * depth / 128; i++) {
         int wx = 1 + std::rand() % (width - 2);
         int wz = 1 + std::rand() % (depth - 2);
-        for (int wy = waterLevel; wy >= 1; wy--) {
+        for (int wy = waterLevel - 1; wy >= 1; wy--) {
             if (getTile(wx, wy, wz) == 0) {
-                floodFillLiquid(wx, wy, wz, Tile::water.id, waterLevel, width * height * depth);
+                floodFillLiquid(wx, wy, wz, Tile::water.id, waterLevel - 1, width * height * depth);
                 break;
             }
         }
@@ -190,16 +197,21 @@ void Level::generateMap(std::function<void(const std::string&, int)> progressCal
 
     if (progressCallback) progressCallback("Melting..", 90);
     int lavaLakes = 0;
-    for (int attempts = 0; attempts < 5000 && lavaLakes < (width * depth / 1024); attempts++) {
+    int targetLakes = std::max(1, width * depth / 512);
+    for (int attempts = 0; attempts < 10000 && lavaLakes < targetLakes; attempts++) {
         int lx = 1 + std::rand() % (width - 2);
-        int ly = 1 + std::rand() % 12;
+        int ly = 1 + std::rand() % std::max(1, waterLevel - 8); // Keep lava deep underground
         int lz = 1 + std::rand() % (depth - 2);
-        if (getTile(lx, ly, lz) == 0) {
-            floodFillLiquid(lx, ly, lz, Tile::lava.id, 12, 8000);
+
+        // Only spawn inside enclosed caves/pockets, never in open air
+        if (getTile(lx, ly, lz) == 0 && getTile(lx, ly + 1, lz) != 0) {
+            floodFillLiquid(lx, ly, lz, Tile::lava.id, ly, 400); // Smaller pool size
             lavaLakes++;
         }
     }
 
+
+    if (progressCallback) progressCallback("Lighting..", 100);
     calcLightDepths(0, 0, width, depth);
     for (auto* listener : levelListeners) {
         listener->allChanged();
@@ -207,8 +219,24 @@ void Level::generateMap(std::function<void(const std::string&, int)> progressCal
 }
 
 
-void Level::load() {
-    std::ifstream file("level.dat", std::ios::binary);
+static std::string getSlotFilename(int slot) {
+    if (slot == 0) {
+        std::ifstream f("level_0.dat", std::ios::binary);
+        if (!f.is_open()) {
+            std::ifstream legacy("level.dat", std::ios::binary);
+            if (legacy.is_open()) return "level.dat";
+        }
+    }
+    return "level_" + std::to_string(slot) + ".dat";
+}
+
+bool Level::hasSave(int slot) const {
+    std::ifstream file(getSlotFilename(slot), std::ios::binary);
+    return file.is_open();
+}
+
+void Level::load(int slot) {
+    std::ifstream file(getSlotFilename(slot), std::ios::binary);
     if (!file.is_open()) return;
     file.read(reinterpret_cast<char*>(blocks.data()), blocks.size());
 
@@ -248,12 +276,13 @@ void Level::load() {
     }
 }
 
-
-void Level::save() {
-    std::ofstream file("level.dat", std::ios::binary);
+void Level::save(int slot) {
+    std::string filename = (slot == 0) ? "level.dat" : ("level_" + std::to_string(slot) + ".dat");
+    std::ofstream file(filename, std::ios::binary);
     if (!file.is_open()) return;
     file.write(reinterpret_cast<const char*>(blocks.data()), blocks.size());
 }
+
 
 void Level::calcLightDepths(int x0, int z0, int x1, int z1) {
     int maxX = std::min(width, x0 + x1);
@@ -354,35 +383,35 @@ bool Level::isInLava(const AABB& box) const {
     return false;
 }
 
-std::vector<AABB> Level::getCubes(const AABB& aABB) const {
-    std::vector<AABB> aABBs;
-int x0 = (int)std::floor(aABB.x0);
-int x1 = (int)std::floor(aABB.x1 + 1.0f);
-int y0 = (int)std::floor(aABB.y0);
-int y1 = (int)std::floor(aABB.y1 + 1.0f);
-int z0 = (int)std::floor(aABB.z0);
-int z1 = (int)std::floor(aABB.z1 + 1.0f);
-for (int x = x0; x < x1; x++) {
-for (int y = y0; y < y1; y++) {
-for (int z = z0; z < z1; z++) {
-// Invisible barrier surrounding the map so entities cannot fall off the world
-if (x < 0 || z < 0 || x >= width || z >= depth || y < 0) {
-aABBs.emplace_back((float)x, (float)y, (float)z, x + 1.0f, y + 1.0f, z + 1.0f);
-continue;
+void Level::getCubes(const AABB& aABB, std::vector<AABB>& aABBs) const {
+    aABBs.clear();
+    int x0 = (int)std::floor(aABB.x0);
+    int x1 = (int)std::floor(aABB.x1 + 1.0f);
+    int y0 = (int)std::floor(aABB.y0);
+    int y1 = (int)std::floor(aABB.y1 + 1.0f);
+    int z0 = (int)std::floor(aABB.z0);
+    int z1 = (int)std::floor(aABB.z1 + 1.0f);
+
+    for (int x = x0; x < x1; x++) {
+        for (int y = y0; y < y1; y++) {
+            for (int z = z0; z < z1; z++) {
+                if (x < 0 || z < 0 || x >= width || z >= depth || y < 0) {
+                    aABBs.emplace_back((float)x, (float)y, (float)z, x + 1.0f, y + 1.0f, z + 1.0f);
+                    continue;
+                }
+                if (y >= height) continue;
+                int id = getTile(x, y, z);
+                if (id > 0 && Tile::tiles[id] != nullptr) {
+                    auto box = Tile::tiles[id]->getAABB(x, y, z);
+                    if (box.has_value()) {
+                        aABBs.push_back(*box);
+                    }
+                }
+            }
+        }
+    }
 }
-if (y >= height) continue;
-int id = getTile(x, y, z);
-if (id > 0 && Tile::tiles[id] != nullptr) {
-auto box = Tile::tiles[id]->getAABB(x, y, z);
-if (box.has_value()) {
-aABBs.push_back(*box);
-}
-}
-}
-}
-}
-return aABBs;
-}
+
 float Level::getBrightness(int x, int y, int z) const {
     float dark = 0.8f;
     float light = 1.0f;
@@ -395,16 +424,19 @@ float Level::getBrightness(int x, int y, int z) const {
 
 void Level::setTile(int x, int y, int z, int type) {
     if (x < 0 || y < 0 || z < 0 || x >= width || y >= height || z >= depth) return;
+    if (blocks[(y * depth + z) * width + x] == (uint8_t)type) return;
+
     blocks[(y * depth + z) * width + x] = (uint8_t)type;
     calcLightDepths(x, z, 1, 1);
     for (auto* listener : levelListeners) {
         listener->tileChanged(x, y, z);
     }
 
-    // Wake up neighboring liquid blocks when air is created
+    // Only wake up CalmLiquid tiles so they convert back to active LiquidTile
+    // without triggering recursive flood-fill stack overflows
     if (type == 0) {
         const int dirs[5][3] = {
-            { 0,  1,  0 }, // block above can flow down
+            { 0,  1,  0 },
             {-1,  0,  0 },
             { 1,  0,  0 },
             { 0,  0, -1 },
@@ -415,8 +447,10 @@ void Level::setTile(int x, int y, int z, int type) {
             int ny = y + dirs[i][1];
             int nz = z + dirs[i][2];
             int nid = getTile(nx, ny, nz);
-            if (nid > 0 && Tile::tiles[nid] != nullptr && Tile::tiles[nid]->isLiquid()) {
-                Tile::tiles[nid]->tick(*this, nx, ny, nz);
+            if (nid == Tile::calmWater.id) {
+                blocks[(ny * depth + nz) * width + nx] = (uint8_t)Tile::water.id;
+            } else if (nid == Tile::calmLava.id) {
+                blocks[(ny * depth + nz) * width + nx] = (uint8_t)Tile::lava.id;
             }
         }
     }
@@ -427,10 +461,7 @@ if (x < 0 || y < 0 || z < 0 || x >= width || y >= height || z >= depth) return t
 return y >= lightDepths[x + z * width];
 }
 void Level::tick() {
-    unprocessed += width * height * depth;
-    int ticks = unprocessed / 100;
-    unprocessed -= ticks * 100;
-
+    int ticks = (width * height * depth) / 100;
     for (int i = 0; i < ticks; i++) {
         int x = std::rand() % width;
         int y = std::rand() % height;

@@ -7,6 +7,20 @@
 
 LevelRenderer::LevelRenderer(Level* level) : level(level) {
     level->addListener(this);
+    resetChunks();
+}
+
+LevelRenderer::~LevelRenderer() {
+    for (Chunk* c : chunks) {
+        delete c;
+    }
+}
+
+void LevelRenderer::resetChunks() {
+    for (Chunk* c : chunks) {
+        delete c;
+    }
+    chunks.clear();
 
     xChunks = level->width / 16;
     yChunks = level->height / 16;
@@ -20,12 +34,9 @@ LevelRenderer::LevelRenderer(Level* level) : level(level) {
                 int x0 = x * 16;
                 int y0 = y * 16;
                 int z0 = z * 16;
-                int x1 = (x + 1) * 16;
-                int y1 = (y + 1) * 16;
-                int z1 = (z + 1) * 16;
-                if (x1 > level->width) x1 = level->width;
-                if (y1 > level->height) y1 = level->height;
-                if (z1 > level->depth) z1 = level->depth;
+                int x1 = std::min((x + 1) * 16, level->width);
+                int y1 = std::min((y + 1) * 16, level->height);
+                int z1 = std::min((z + 1) * 16, level->depth);
 
                 chunks[(x + y * xChunks) * zChunks + z] = new Chunk(level, x0, y0, z0, x1, y1, z1);
             }
@@ -33,18 +44,26 @@ LevelRenderer::LevelRenderer(Level* level) : level(level) {
     }
 }
 
-LevelRenderer::~LevelRenderer() {
-    for (Chunk* c : chunks) {
-        delete c;
-    }
-}
-
 void LevelRenderer::render(Player& player, int layer) {
-    Chunk::rebuiltThisFrame = 0;
+    if (layer == 0) {
+        Chunk::rebuiltThisFrame = 0;
+    }
     Frustum& frustum = Frustum::getFrustum();
 
     float maxDist = 512.0f / (float)(1 << renderDistance);
     float maxDistSq = maxDist * maxDist;
+
+    GLuint texture = Textures::loadTexture("terrain.png", GL_NEAREST);
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    if (layer != 2) {
+        glEnable(GL_ALPHA_TEST);
+        glAlphaFunc(GL_GREATER, 0.5f);
+    }
+
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    glEnableClientState(GL_COLOR_ARRAY);
 
     for (Chunk* chunk : chunks) {
         float cx = (chunk->aabb.x0 + chunk->aabb.x1) * 0.5f - player.x;
@@ -52,11 +71,20 @@ void LevelRenderer::render(Player& player, int layer) {
         float distSq = cx * cx + cz * cz;
         if (distSq > maxDistSq) continue;
 
-        if (distSq < 16384.0f || frustum.cubeInFrustum(chunk->aabb)) {
+        // Only skip frustum check for the immediate chunk the player is standing inside
+        if (distSq < 256.0f || frustum.cubeInFrustum(chunk->aabb)) {
             chunk->render(layer);
         }
     }
 
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glDisableClientState(GL_COLOR_ARRAY);
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    if (layer != 2) {
+        glDisable(GL_ALPHA_TEST);
+    }
+    glDisable(GL_TEXTURE_2D);
 }
 
 void LevelRenderer::rebuildAll(Player& player) {
@@ -73,120 +101,130 @@ void LevelRenderer::rebuildAll(Player& player) {
 
 
 void LevelRenderer::renderSurroundingGround() {
-    static bool built = false;
+    static int builtWidth = -1;
+    static int builtDepth = -1;
+    static GLuint bedTexId = 0;
+    static GLuint waterTexId = 0;
     static std::vector<float> bedVerts, bedTexCoords, bedColors;
     static std::vector<float> waterVerts, waterTexCoords, waterColors;
 
-    if (!built) {
-        built = true;
-        int s = 64;
+    // Create dedicated 16x16 repeating textures for bedrock & water once
+    if (bedTexId == 0 || waterTexId == 0) {
+        GLuint atlas = Textures::loadTexture("terrain.png", GL_NEAREST);
+        glBindTexture(GL_TEXTURE_2D, atlas);
 
-        // 1. Build Bedrock floor once
-        int bedTex = Tile::bedrock.tex;
-        float bu0 = (bedTex % 16) / 16.0f;
-        float bu1 = bu0 + (1.0f / 16.0f);
-        float bv0 = (bedTex / 16) / 16.0f;
-        float bv1 = bv0 + (1.0f / 16.0f);
-        float groundY = (float)(level->waterLevel - 1);
+        int atlasW = 0, atlasH = 0;
+        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &atlasW);
+        glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &atlasH);
 
-        for (int x = -s; x < level->width + s; x++) {
-            for (int z = -s; z < level->depth + s; z++) {
-                if (x >= 0 && z >= 0 && x < level->width && z < level->depth) continue;
-                float x0 = (float)x, x1 = (float)(x + 1);
-                float z0 = (float)z, z1 = (float)(z + 1);
+        if (atlasW > 0 && atlasH > 0) {
+            std::vector<unsigned char> pixels(atlasW * atlasH * 4);
+            glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
 
-                float vx[4] = { x0, x1, x1, x0 };
-                float vz[4] = { z1, z1, z0, z0 };
-                float uu[4] = { bu0, bu1, bu1, bu0 };
-                float vv[4] = { bv1, bv1, bv0, bv0 };
+            int tileW = atlasW / 16;
+            int tileH = atlasH / 16;
 
-                for (int i = 0; i < 4; i++) {
-                    bedVerts.push_back(vx[i]);
-                    bedVerts.push_back(groundY);
-                    bedVerts.push_back(vz[i]);
-                    bedTexCoords.push_back(uu[i]);
-                    bedTexCoords.push_back(vv[i]);
-                    bedColors.push_back(0.8f);
-                    bedColors.push_back(0.8f);
-                    bedColors.push_back(0.8f);
+            auto createSubTexture = [&](int tileIndex) -> GLuint {
+                int tx = (tileIndex % 16) * tileW;
+                int ty = (tileIndex / 16) * tileH;
+                std::vector<unsigned char> sub(tileW * tileH * 4);
+                for (int y = 0; y < tileH; y++) {
+                    for (int x = 0; x < tileW; x++) {
+                        int srcIdx = ((ty + y) * atlasW + (tx + x)) * 4;
+                        int dstIdx = (y * tileW + x) * 4;
+                        for (int c = 0; c < 4; c++) sub[dstIdx + c] = pixels[srcIdx + c];
+                    }
                 }
-            }
-        }
+                GLuint id;
+                glGenTextures(1, &id);
+                glBindTexture(GL_TEXTURE_2D, id);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, tileW, tileH, 0, GL_RGBA, GL_UNSIGNED_BYTE, sub.data());
+                return id;
+            };
 
-        // 2. Build Ocean surface once
-        int waterTex = Tile::water.tex;
-        float wu0 = (waterTex % 16) / 16.0f;
-        float wu1 = wu0 + (1.0f / 16.0f);
-        float wv0 = (waterTex / 16) / 16.0f;
-        float wv1 = wv0 + (1.0f / 16.0f);
-        float oceanY = (float)level->waterLevel + 0.9f;
-
-        for (int x = -s; x < level->width + s; x++) {
-            for (int z = -s; z < level->depth + s; z++) {
-                if (x >= 0 && z >= 0 && x < level->width && z < level->depth) continue;
-                float x0 = (float)x, x1 = (float)(x + 1);
-                float z0 = (float)z, z1 = (float)(z + 1);
-
-                float vx[4] = { x0, x1, x1, x0 };
-                float vz[4] = { z1, z1, z0, z0 };
-                float uu[4] = { wu0, wu1, wu1, wu0 };
-                float vv[4] = { wv1, wv1, wv0, wv0 };
-
-                for (int i = 0; i < 4; i++) {
-                    waterVerts.push_back(vx[i]);
-                    waterVerts.push_back(oceanY);
-                    waterVerts.push_back(vz[i]);
-                    waterTexCoords.push_back(uu[i]);
-                    waterTexCoords.push_back(vv[i]);
-                    waterColors.push_back(1.0f);
-                    waterColors.push_back(1.0f);
-                    waterColors.push_back(1.0f);
-                }
-            }
+            bedTexId = createSubTexture(Tile::bedrock.tex);
+            waterTexId = createSubTexture(Tile::water.tex);
         }
     }
 
-    GLuint texture = Textures::loadTexture("terrain.png", GL_NEAREST);
-    glEnable(GL_TEXTURE_2D);
-    glBindTexture(GL_TEXTURE_2D, texture);
+    if (builtWidth != level->width || builtDepth != level->depth) {
+        builtWidth = level->width;
+        builtDepth = level->depth;
+        bedVerts.clear(); bedTexCoords.clear(); bedColors.clear();
+        waterVerts.clear(); waterTexCoords.clear(); waterColors.clear();
 
+        float s = 512.0f;
+        float w = (float)level->width;
+        float d = (float)level->depth;
+
+        auto addStrip = [&](std::vector<float>& verts, std::vector<float>& texs, std::vector<float>& cols,
+                            float x0, float z0, float x1, float z1, float y, float shade) {
+            float uSpan = x1 - x0;
+            float vSpan = z1 - z0;
+
+            float vx[4] = { x0, x1, x1, x0 };
+            float vz[4] = { z1, z1, z0, z0 };
+            float uu[4] = { 0.0f, uSpan, uSpan, 0.0f };
+            float vv[4] = { vSpan, vSpan, 0.0f, 0.0f };
+
+            for (int i = 0; i < 4; i++) {
+                verts.push_back(vx[i]); verts.push_back(y); verts.push_back(vz[i]);
+                texs.push_back(uu[i]); texs.push_back(vv[i]);
+                cols.push_back(shade); cols.push_back(shade); cols.push_back(shade);
+            }
+        };
+
+        float groundY = (float)(level->waterLevel - 1);
+        float oceanY = (float)level->waterLevel + 0.9f;
+
+        float rects[4][4] = {
+            { -s,    -s,    w + s, 0.0f  },
+            { -s,     d,    w + s, d + s },
+            { -s,     0.0f, 0.0f,  d     },
+            {  w,     0.0f, w + s, d     }
+        };
+
+        for (auto& r : rects) {
+            addStrip(bedVerts, bedTexCoords, bedColors, r[0], r[1], r[2], r[3], groundY, 0.8f);
+            addStrip(waterVerts, waterTexCoords, waterColors, r[0], r[1], r[2], r[3], oceanY, 1.0f);
+        }
+    }
+
+    glEnable(GL_TEXTURE_2D);
     glEnableClientState(GL_VERTEX_ARRAY);
     glEnableClientState(GL_TEXTURE_COORD_ARRAY);
     glEnableClientState(GL_COLOR_ARRAY);
 
-    // Draw Bedrock in chunks of <= 32768 vertices so WebGL 16-bit indices never overflow
-    int bedCount = (int)(bedVerts.size() / 3);
-    for (int offset = 0; offset < bedCount; offset += 32768) {
-        int batch = std::min(32768, bedCount - offset);
-        glVertexPointer(3, GL_FLOAT, 0, bedVerts.data() + offset * 3);
-        glTexCoordPointer(2, GL_FLOAT, 0, bedTexCoords.data() + offset * 2);
-        glColorPointer(3, GL_FLOAT, 0, bedColors.data() + offset * 3);
-        glDrawArrays(GL_QUADS, 0, batch);
-    }
+    glBindTexture(GL_TEXTURE_2D, bedTexId);
+    glVertexPointer(3, GL_FLOAT, 0, bedVerts.data());
+    glTexCoordPointer(2, GL_FLOAT, 0, bedTexCoords.data());
+    glColorPointer(3, GL_FLOAT, 0, bedColors.data());
+    glDrawArrays(GL_QUADS, 0, (int)(bedVerts.size() / 3));
 
-    // Draw Translucent Ocean in chunks of <= 32768 vertices
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(GL_FALSE);
     glDisable(GL_CULL_FACE);
 
-    int waterCount = (int)(waterVerts.size() / 3);
-    for (int offset = 0; offset < waterCount; offset += 32768) {
-        int batch = std::min(32768, waterCount - offset);
-        glVertexPointer(3, GL_FLOAT, 0, waterVerts.data() + offset * 3);
-        glTexCoordPointer(2, GL_FLOAT, 0, waterTexCoords.data() + offset * 2);
-        glColorPointer(3, GL_FLOAT, 0, waterColors.data() + offset * 3);
-        glDrawArrays(GL_QUADS, 0, batch);
-    }
+    glBindTexture(GL_TEXTURE_2D, waterTexId);
+    glVertexPointer(3, GL_FLOAT, 0, waterVerts.data());
+    glTexCoordPointer(2, GL_FLOAT, 0, waterTexCoords.data());
+    glColorPointer(3, GL_FLOAT, 0, waterColors.data());
+    glDrawArrays(GL_QUADS, 0, (int)(waterVerts.size() / 3));
+
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glDisableClientState(GL_COLOR_ARRAY);
 
     glEnable(GL_CULL_FACE);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
     glDisable(GL_TEXTURE_2D);
 }
-
-
-
 
 void LevelRenderer::setDirty(int x0, int y0, int z0, int x1, int y1, int z1) {
     x0 /= 16; x1 /= 16;
@@ -264,18 +302,36 @@ void LevelRenderer::renderHit(const HitResult& h) {
     glDisable(GL_LIGHTING);
     glDisable(GL_ALPHA_TEST);
     glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
-    float pulse = (float)(std::sin(glfwGetTime() * 10.0) * 0.2 + 0.4) * 0.5f;
-    glColor4f(1.0f, 1.0f, 1.0f, pulse);
+    glColor4f(0.0f, 0.0f, 0.0f, 0.4f);
+    glLineWidth(1.5f);
 
-    t.init();
-    for (int i = 0; i < 6; i++) {
-        Tile::rock.renderFace(t, h.x, h.y, h.z, i);
-    }
-    t.flush();
+    float pad = 0.002f;
+    float x0 = (float)h.x - pad, x1 = (float)h.x + 1.0f + pad;
+    float y0 = (float)h.y - pad, y1 = (float)h.y + 1.0f + pad;
+    float z0 = (float)h.z - pad, z1 = (float)h.z + 1.0f + pad;
+
+    glBegin(GL_LINES);
+    // Bottom loop
+    glVertex3f(x0, y0, z0); glVertex3f(x1, y0, z0);
+    glVertex3f(x1, y0, z0); glVertex3f(x1, y0, z1);
+    glVertex3f(x1, y0, z1); glVertex3f(x0, y0, z1);
+    glVertex3f(x0, y0, z1); glVertex3f(x0, y0, z0);
+    // Top loop
+    glVertex3f(x0, y1, z0); glVertex3f(x1, y1, z0);
+    glVertex3f(x1, y1, z0); glVertex3f(x1, y1, z1);
+    glVertex3f(x1, y1, z1); glVertex3f(x0, y1, z1);
+    glVertex3f(x0, y1, z1); glVertex3f(x0, y1, z0);
+    // Vertical edges
+    glVertex3f(x0, y0, z0); glVertex3f(x0, y1, z0);
+    glVertex3f(x1, y0, z0); glVertex3f(x1, y1, z0);
+    glVertex3f(x1, y0, z1); glVertex3f(x1, y1, z1);
+    glVertex3f(x0, y0, z1); glVertex3f(x0, y1, z1);
+    glEnd();
 
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
     glDisable(GL_BLEND);
 }
+
 

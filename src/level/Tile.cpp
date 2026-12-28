@@ -294,22 +294,22 @@ bool LiquidTile::shouldRenderFace(const Level& level, int x, int y, int z, int l
 }
 
 void LiquidTile::render(Tesselator& t, const Level& level, int layer, int x, int y, int z) {
-    if (layer != 2) return;
+    // Lava renders on opaque layer 0; water renders on translucent layer 2
+    int targetLayer = this->lavaFlag ? 0 : 2;
+    if (layer != targetLayer) return;
 
     int faceTex = getTexture(0);
     float u0 = (faceTex % 16) / 16.0f;
     float u1 = u0 + (1.0f / 16.0f);
-    // 0.0.12a quirk: texture shifted down slightly in terrain.png
     float v0 = (faceTex / 16) / 16.0f + (0.1f / 16.0f);
     float v1 = v0 + (0.9f / 16.0f);
 
     int above = level.getTile(x, y + 1, z);
     bool liquidAbove = (above == this->liquidId || above == this->calmLiquidId);
     float x0 = (float)x, x1 = x + 1.0f;
-    float y0 = (float)y - 0.002f; // Slight overlap/z-fighting with block below
+    float y0 = (float)y - 0.002f;
     float y1 = liquidAbove ? (y + 1.0f) : (y + 0.9f);
     float z0 = (float)z, z1 = z + 1.0f;
-
 
     float c1 = 1.0f;
     float c2 = 0.8f;
