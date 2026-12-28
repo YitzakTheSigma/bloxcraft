@@ -3,13 +3,32 @@
 #include "../Textures.h"
 #include <vector>
 
+#ifdef _WIN32
+static PFNGLGENBUFFERSPROC glGenBuffers = nullptr;
+static PFNGLDELETEBUFFERSPROC glDeleteBuffers = nullptr;
+static PFNGLBINDBUFFERPROC glBindBuffer = nullptr;
+static PFNGLBUFFERDATAPROC glBufferData = nullptr;
+#endif
+
 Tesselator Chunk::t;
 int Chunk::rebuiltThisFrame = 0;
 int Chunk::updates = 0;
 
+void Chunk::initVBO() {
+#ifdef _WIN32
+    if (!glGenBuffers) {
+        glGenBuffers = (PFNGLGENBUFFERSPROC)glfwGetProcAddress("glGenBuffers");
+        glDeleteBuffers = (PFNGLDELETEBUFFERSPROC)glfwGetProcAddress("glDeleteBuffers");
+        glBindBuffer = (PFNGLBINDBUFFERPROC)glfwGetProcAddress("glBindBuffer");
+        glBufferData = (PFNGLBUFFERDATAPROC)glfwGetProcAddress("glBufferData");
+    }
+#endif
+}
+
 Chunk::Chunk(Level* level, int x0, int y0, int z0, int x1, int y1, int z1)
     : aabb((float)x0, (float)y0, (float)z0, (float)x1, (float)y1, (float)z1),
       level(level), x0(x0), y0(y0), z0(z0), x1(x1), y1(y1), z1(z1) {
+    initVBO();
     glGenBuffers(3, vbo);
 }
 
