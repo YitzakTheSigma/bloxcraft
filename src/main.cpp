@@ -514,7 +514,9 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
             s->paused = false;
             s->pauseMenuState = 0;
             glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+#ifndef __EMSCRIPTEN__
             if (glfwRawMouseMotionSupported()) glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
+#endif
             s->mouseLocked = true;
             s->firstMouse = true;
             s->wasLeftDown = true;
@@ -575,9 +577,11 @@ void mouseButtonCallback(GLFWwindow* window, int button, int action, int mods) {
 
     if (!s->mouseLocked) {
         glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+#ifndef __EMSCRIPTEN__
         if (glfwRawMouseMotionSupported()) {
             glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
         }
+#endif
         s->mouseLocked = true;
         s->firstMouse = true;
         s->wasLeftDown = true;
@@ -853,100 +857,51 @@ void mainLoop(void* arg) {
     }
 }
 int main(int argc, char** argv) {
-std::srand((unsigned int)std::time(nullptr));
+    std::srand((unsigned int)std::time(nullptr));
 #ifndef __EMSCRIPTEN__
-glfwInitHint(GLFW_COCOA_CHDIR_RESOURCES, GLFW_FALSE);
+    glfwInitHint(GLFW_COCOA_CHDIR_RESOURCES, GLFW_FALSE);
 #endif
-if (!glfwInit()) return -1;
+    if (!glfwInit()) return -1;
 #ifndef __EMSCRIPTEN__
-glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
-glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
 #endif
     GLFWwindow* window = glfwCreateWindow(854, 480, "Bloxcraft 0.0.13a", nullptr, nullptr);
-if (!window) {
-glfwTerminate();
-return -1;
-}
-glfwMakeContextCurrent(window);
-glfwSwapInterval(1);
+    if (!window) {
+        glfwTerminate();
+        return -1;
+    }
+    glfwMakeContextCurrent(window);
+    glfwSwapInterval(1);
 #ifndef __EMSCRIPTEN__
-if (argc > 0 && argv[0] != nullptr) {
-std::error_code ec;
-auto exeDir = std::filesystem::weakly_canonical(argv[0], ec).parent_path();
-if (!ec && !exeDir.empty()) {
-std::filesystem::current_path(exeDir, ec);
-}
-}
+    if (argc > 0 && argv[0] != nullptr) {
+        std::error_code ec;
+        auto exeDir = std::filesystem::weakly_canonical(argv[0], ec).parent_path();
+        if (!ec && !exeDir.empty()) {
+            std::filesystem::current_path(exeDir, ec);
+        }
+    }
 #endif
-glEnable(GL_DEPTH_TEST);
-glDepthFunc(GL_LEQUAL);
-glEnable(GL_CULL_FACE);
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LEQUAL);
+    glEnable(GL_CULL_FACE);
+
 #ifdef __EMSCRIPTEN__
-    EM_ASM(
+    EM_ASM({
         try {
             if (!FS.analyzePath('/save').exists) FS.mkdir('/save');
             FS.mount(IDBFS, {}, '/save');
-            FS.syncfs(true, function (err) {});
+            FS.syncfs(true, function (err) {
+                if (err) console.warn('Bloxcraft: IDBFS sync error:', err);
+                _onIdbfsReady($0);
+            });
         } catch (e) {
             console.warn('Bloxcraft: persistent saves unavailable:', e);
+            _onIdbfsReady($0);
         }
-        );
-#endif
-    Level level(512, 64, 512);
-    LevelRenderer levelRenderer(&level);
-    ParticleEngine particleEngine(&level);
-    Player player(&level);
-    std::vector<Zombie*> zombies;
-    for (int i = 0; i != 10; i++) {
-        float zx = ((float)std::rand() / RAND_MAX) * (float)level.width;
-        float zz = ((float)std::rand() / RAND_MAX) * (float)level.depth;
-        zombies.push_back(new Zombie(&level, zx, 74.0f, zz));
-    }
-    Textures textures;
-    GLuint charTex = textures.loadTexture("char.png", GL_NEAREST);
-    GLuint terrainTex = textures.loadTexture("terrain.png", GL_NEAREST);
-    Font font("default.gif", textures);
-    Tesselator* mobTesselator = new Tesselator();
-
-    renderLoadingScreen(window, terrainTex, font, *mobTesselator, "Building terrain", "Meshing chunks..");
-    levelRenderer.rebuildAll(player);
-
-Timer timer(20.0f);
-Server server(25565);
-server.start();
-GameState state;
-state.window = window;
-state.level = &level;
-state.levelRenderer = &levelRenderer;
-state.particleEngine = &particleEngine;
-state.player = &player;
-state.zombies = &zombies;
-state.server = &server;
-state.charTex = charTex;
-state.terrainTex = terrainTex;
-state.font = &font;
-state.mobTesselator = mobTesselator;
-state.timer = &timer;
-state.lastTime = glfwGetTime();
-glfwSetWindowUserPointer(window, &state);
-glfwSetMouseButtonCallback(window, mouseButtonCallback);
-glfwSetCursorPosCallback(window, cursorPosCallback);
-#ifdef __EMSCRIPTEN__
-emscripten_set_main_loop_arg(mainLoop, &state, 0, 1);
+    }, window);
 #else
-while (!glfwWindowShouldClose(window)) {
-mainLoop(&state);
-}
-server.stop();
-glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
-glfwPollEvents();
-for (Zombie* z : zombies) {
-delete z;
-}
-delete mobTesselator;
-level.save();
-glfwDestroyWindow(window);
-glfwTerminate();
+    startGame(window);
 #endif
-return 0;
+    return 0;
 }

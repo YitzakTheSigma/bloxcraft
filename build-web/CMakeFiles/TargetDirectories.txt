@@ -1,0 +1,3 @@
+/Users/yitzakmendezcepeda/CLionProjects/untitled2/build-web/CMakeFiles/Bloxcraft.dir
+/Users/yitzakmendezcepeda/CLionProjects/untitled2/build-web/CMakeFiles/edit_cache.dir
+/Users/yitzakmendezcepeda/CLionProjects/untitled2/build-web/CMakeFiles/rebuild_cache.dir

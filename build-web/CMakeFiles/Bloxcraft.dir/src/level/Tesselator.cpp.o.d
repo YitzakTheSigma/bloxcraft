@@ -1,0 +1,36 @@
+CMakeFiles/Bloxcraft.dir/src/level/Tesselator.cpp.o: \
+  /Users/yitzakmendezcepeda/CLionProjects/untitled2/src/level/Tesselator.cpp \
+  /Users/yitzakmendezcepeda/CLionProjects/untitled2/src/level/Tesselator.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/GLFW/glfw3.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/stddef.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__config \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__config_site \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/abi.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/compiler.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/platform.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/features.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/attributes.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/hardening.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/experimental.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/language.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/utility.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/availability.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/diagnostic_suppression.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/namespace.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/c++/v1/__configuration/pstl.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/lib/clang/24/include/stddef.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/stddef.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/lib/clang/24/include/__stddef_header_macro.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/lib/clang/24/include/__stddef_ptrdiff_t.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/lib/clang/24/include/__stddef_size_t.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/lib/clang/24/include/__stddef_wchar_t.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/lib/clang/24/include/__stddef_null.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/lib/clang/24/include/__stddef_nullptr_t.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/lib/clang/24/include/__stddef_max_align_t.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/lib/clang/24/include/__stddef_offsetof.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/lib/clang/24/include/stdint.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/stdint.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/bits/alltypes.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/GL/gl.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/GL/glext.h \
+  /Users/yitzakmendezcepeda/emsdk/upstream/emscripten/cache/sysroot/include/KHR/khrplatform.h

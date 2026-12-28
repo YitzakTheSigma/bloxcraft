@@ -11974,9 +11974,13 @@ glDepthFunc(GL_LEQUAL);
 glEnable(GL_CULL_FACE);
 #ifdef __EMSCRIPTEN__
     EM_ASM(
-        try { FS.mkdir('/save'); } catch (e) {}
-        FS.mount(IDBFS, {}, '/save');
-        FS.syncfs(true, function (err) {});
+        try {
+            if (!FS.analyzePath('/save').exists) FS.mkdir('/save');
+            FS.mount(IDBFS, {}, '/save');
+            FS.syncfs(true, function (err) {});
+        } catch (e) {
+            console.warn('Bloxcraft: persistent saves unavailable:', e);
+        }
         );
 #endif
     Level level(512, 64, 512);
