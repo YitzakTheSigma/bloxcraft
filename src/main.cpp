@@ -410,7 +410,7 @@ void renderGui(GLFWwindow* window, int width, int height, int paintTexture, GLui
     glPushMatrix();
     glTranslatef(2.0f, (float)(screenHeight - 18), 0.0f);
     glScalef(1.0f, 1.0f, 1.0f);
-    font.drawShadow("0.0.13a", 0, 0, 0xFFFFFF); // <--- UPDATE VERSION STRING
+    font.drawShadow("0.0.13a_03", 0, 0, 0xFFFFFF); // <--- UPDATE VERSION STRING
     glPopMatrix();
 
     font.drawShadow(fpsText, 2, screenHeight - 28, 0xFFFFFF);
@@ -476,6 +476,7 @@ struct GameState {
     bool wasLeftDown = false;
     bool wasRightDown = false;
     bool wasEnterDown = false;
+    bool wasEscapeDown = false;
     bool wasGDown = false;
     bool wasYDown = false;
     bool yAxisInverted = false;
@@ -661,11 +662,6 @@ void mainLoop(void* arg) {
                 delete z;
             }
             s->zombies->clear();
-            for (int i = 0; i != 10; i++) {
-                float zx = ((float)std::rand() / RAND_MAX) * (float)s->level->width;
-                float zz = ((float)std::rand() / RAND_MAX) * (float)s->level->depth;
-                s->zombies->push_back(new Zombie(s->level, zx, 74.0f, zz));
-            }
         }
         s->wasNDown = nDown;
 
@@ -686,14 +682,41 @@ void mainLoop(void* arg) {
     s->wasF11Down = f11Down;
 #endif
 
-    if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
+    bool escapeDown = glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS;
+
+    if (escapeDown && !s->wasEscapeDown) {
         if (!s->paused) {
+            // Open pause menu
             s->paused = true;
             s->pauseMenuState = 0;
             s->mouseLocked = false;
+
             glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
         }
+        else if (s->pauseMenuState != 0) {
+            // Exit save/load submenu
+            s->pauseMenuState = 0;
+        }
+        else {
+            // Exit pause menu and return to gameplay
+            s->paused = false;
+            s->pauseMenuState = 0;
+
+            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+
+#ifndef __EMSCRIPTEN__
+            if (glfwRawMouseMotionSupported()) {
+                glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
+            }
+#endif
+
+            s->mouseLocked = true;
+            s->firstMouse = true;
+            s->wasLeftDown = true;
+        }
     }
+
+    s->wasEscapeDown = escapeDown;
     if (s->mouseLocked && glfwGetKey(window, GLFW_KEY_TAB) == GLFW_PRESS) {
         glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
         s->mouseLocked = false;
@@ -865,12 +888,6 @@ void startGame(GLFWwindow* window) {
     static Player player(&level);
     static std::vector<Zombie*> zombies;
 
-    for (int i = 0; i != 10; i++) {
-        float zx = ((float)std::rand() / (float)RAND_MAX) * (float)level.width;
-        float zz = ((float)std::rand() / (float)RAND_MAX) * (float)level.depth;
-        zombies.push_back(new Zombie(&level, zx, 74.0f, zz));
-    }
-
     Textures textures;
     GLuint charTex = textures.loadTexture("char.png", GL_NEAREST);
     GLuint terrainTex = textures.loadTexture("terrain.png", GL_NEAREST);
@@ -945,7 +962,7 @@ int main(int argc, char** argv) {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
 #endif
-    GLFWwindow* window = glfwCreateWindow(854, 480, "Bloxcraft 0.0.13a", nullptr, nullptr);
+    GLFWwindow* window = glfwCreateWindow(854, 480, "Bloxcraft 0.0.13a_03", nullptr, nullptr);
     if (!window) {
         glfwTerminate();
         return -1;
